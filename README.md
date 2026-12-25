@@ -22,7 +22,7 @@
 
 1.蓝牙透传模块 https://item.taobao.com/item.htm?id=1048688786221 （理论上任意蓝牙透传模块均可使用，我选择这款是体积做工速度方面验证OK，可以按个人喜好选择）
 
-2.VCCDELAY小板 [嘉立创开源硬件平台审核后更新地址]
+2.VCCDELAY小板嘉立创开源硬件平台 https://oshwhub.com/osagem/project_qdtlkzfp?jlc_vid=RwVbBFNSRARaVQcAFFlWAVcCEwVZBlVQRFVeUlZfRlQxVlNfT1BZVldWQFBeXztWKAkaExQVTU5BCBcOAAkbBUoFGAxRDQlbHxQMSQMF
 
 3.咸鱼VCCDELAY小板 https://m.tb.cn/h.jyuLN58?tk=4QfC6JYqcCB
 
