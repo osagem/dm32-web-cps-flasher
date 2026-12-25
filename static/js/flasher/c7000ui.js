@@ -19,7 +19,8 @@
 import { tablesNotice } from "./tetratables.js?v=2f46118023";
 import { h, t, notice, button, panel, progressBar, logBox, download, filePicker, localTime, partNames } from "./dom.js?v=c16ffd9bbf";
 import { hex, sha256, sleep } from "./bytes.js?v=c16ffd9bbf";
-import { SerialStream, Link, CableError, probe, serialSupported, serialApi, knownRadioPort, grantedPorts } from "./link.js?v=7d53ac3c88";
+import { SerialStream, Link, CableError, probe, serialSupported, serialApi, knownRadioPort, grantedPorts, serialChooserOptions } from "./link.js?v=727ef2c342";
+import { BleStream, bluetoothSupported } from "./ble.js?v=c7ae38adb3";
 import { Stub, stubImages, univForBoard, StubError, DONE_LED, MEM, ROM_REPEAT, hasRomFlag } from "./stub.js?v=45dbaf244e";
 import * as c7 from "./c7000.js?v=45dbaf244e";
 import { openVendorFile, describe as describeVendorFile, analysisCandidate, whyNot } from "./vendorfile.js?v=45dbaf244e";
@@ -142,7 +143,7 @@ async function busy(on) {
 }
 
 function session() {
-	return (S().c7 ||= { stream: null, stub: null, how: null, rfoundry: null, progmem: null, q128: null, slot: null, analysis: null,
+	return (S().c7 ||= { stream: null, stub: null, ble: false, how: null, rfoundry: null, progmem: null, q128: null, slot: null, analysis: null,
 		decision: null, fileCodec: null, backupSaved: false, rate: null, log: logBox() });
 }
 
@@ -176,12 +177,20 @@ async function openCable(any = false) {
 	const c = session();
 	if (c.stream) return c.stream;
 	if (S().fakeC7) return (c.stream = S().fakeC7.stream);
+	if (c.ble) {
+		// The update task reached the radio over a BLE transparent adapter; a lost link (the radio was switched off)
+		// reconnects the same way, not through a Web Serial chooser that can't open the module
+		if (!bluetoothSupported()) throw new Error(t("flash.err.no_bluetooth"));
+		ctx.useAdapter?.(null);
+		c.portInfo = {};
+		return (c.stream = await BleStream.request());
+	}
 	if (!serialSupported()) throw new Error(t("flash.err.no_serial"));
 	// no chooser for a cable granted before: the one where this radio answers as RadioFoundry, else the only one plugged
 	// in (the radio may be off or on its original firmware: the connect step finds out)
 	const known = any ? null : await knownRadioPort(CABLES, (p) => S().board.debuglink_names.includes(p.board));
 	const granted = any || known ? [] : await grantedPorts(CABLES);
-	const port = known?.port || (granted.length === 1 ? granted[0] : await serialApi().requestPort(any ? {} : { filters: CABLES }));
+	const port = known?.port || (granted.length === 1 ? granted[0] : await serialApi().requestPort(serialChooserOptions(CABLES)));
 	c.portInfo = port.getInfo();
 	ctx.useAdapter?.(fromSerialInfo(c.portInfo));
 	c.stream = known?.stream || await SerialStream.open(port);
@@ -193,6 +202,7 @@ async function openCable(any = false) {
 export function adoptCable(stream, portInfo, probe) {
 	const c = session();
 	c.stream = stream;
+	c.ble = stream?.transport === "bluetooth";
 	c.portInfo = portInfo;
 	c.rfoundry = probe;
 	ctx.useAdapter?.(fromSerialInfo(portInfo));
@@ -309,11 +319,13 @@ function connectPanel(onReady, { onUpdateMode = null, restart = false } = {}) {
 	// data nobody asked for may still reach a radio)
 	const cableFaulty = async (trouble, onAnyway = null) => {
 		diag.note("cable fault", trouble);
+		const ble = c.stream?.transport === "bluetooth";
 		// a cable that left the USB or hung is of no more use: the session forgets it before the user's next click
 		if (!onAnyway) await dropC7();
 		show({ led: "off", screen: "any", note: t("flash.c7.visual.cable") },
-			h("div", { class: "notice bad" }, h("p", {}, h("b", {}, t("flash.cable.fault_title"))), h("p", {}, t(`flash.cable.${trouble.code}`, trouble))),
-			h("p", {}, t("flash.cable.fix")), reportLine());
+			ble ? h("div", { class: "notice bad" }, h("p", {}, t("flash.err.bluetooth_lost")))
+				: h("div", { class: "notice bad" }, h("p", {}, h("b", {}, t("flash.cable.fault_title"))), h("p", {}, t(`flash.cable.${trouble.code}`, trouble))),
+			ble ? null : h("p", {}, t("flash.cable.fix")), reportLine());
 		act(onAnyway ? button(t("flash.cable.anyway"), onAnyway, { quiet: true }) : null,
 			button(t("flash.c7.connect.try_again"), async () => { await dropC7(); start(false); }, { primary: true }));
 	};
@@ -1375,6 +1387,20 @@ export function doneView() {
 		S().forward(null);
 		top.set({ led: "off", screen: "off" });
 		fill(status, h("p", { class: "muted c7-big" }, t("flash.c7.done.restarting")));
+		if (c.ble && (!c.stream || c.stream.lost)) {
+			// The write finished; a power cycle may have taken the BLE adapter down with the radio. Ask for it again
+			// (this only runs from the Check button: a chooser needs the click)
+			await dropC7();
+			try {
+				await openCable();
+				diag.note("verify: Bluetooth reconnected");
+			} catch (e) {
+				if (left()) return;
+				diag.note("verify: Bluetooth reconnect failed", { name: e?.name });
+				fill(status, notice(ctx.errorText(e), "bad"));
+				return S().forward(button(t("flash.c7.done.check"), check, { primary: true }));
+			}
+		}
 		// After the stub's reset RadioFoundry boots, but its host link often stays silent until a power cycle (DM-32UV every
 		// time, DM-1801 Pro most times; dm32-bringup.md open items). So the first check waits only a little past the
 		// boot and then asks for the power cycle; a check after one allows for the boot it starts. After the Baofeng
@@ -1385,7 +1411,7 @@ export function doneView() {
 		const until = Date.now() + (tries++ || restartsItself ? 20000 : 6000);
 		let p = null;
 		while (!p && Date.now() < until) {
-			if (!c.stream) break;
+			if (!c.stream || c.stream.lost) break;
 			p = await probe(new Link(c.stream, { timeout: 1000 }));
 		}
 		if (left()) return;
@@ -1433,8 +1459,8 @@ async function bringChannels(c, status, left) {
 	let m, tr, conv;
 	const from = c.calArea ? "backup" : "radio";
 	try {
-		m = await import("./migrate.js?v=45dbaf244e");
-		const { CpsSerial } = await import("../codeplug/transport.js?v=c646c8ea83");
+		m = await import("./migrate.js?v=adcfbae05e");
+		const { CpsSerial } = await import("../codeplug/transport.js?v=58982ec5af");
 		tr = new CpsSerial(c.stream, { cable: true });
 		let stock = c.calArea;
 		if (!stock) {

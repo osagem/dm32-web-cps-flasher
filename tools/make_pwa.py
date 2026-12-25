@@ -122,7 +122,11 @@ self.addEventListener("fetch", (e) => {{
 	}}
 	const soft = req.mode === "navigate" || /\\.(json|bin|btf|zip)$/.test(url.pathname) || url.pathname.endsWith("/");
 	const net = fetch(req).then((r) => {{
-		if (r.ok) caches.open(CACHE).then((c) => c.put(req, r.clone()));
+		if (r.ok) {{
+			// clone now, before the page reads the body: a clone taken later fails with "Response body is already used"
+			const copy = r.clone();
+			caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {{}});
+		}}
 		return r;
 	}}).catch(() => null);
 	const cacheHit = async () => {{
