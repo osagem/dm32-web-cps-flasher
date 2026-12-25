@@ -20,7 +20,7 @@
 
 资源汇总：
 
-1.蓝牙透传模块 https://item.taobao.com/item.htm?id=1048688786221
+1.蓝牙透传模块 https://item.taobao.com/item.htm?id=1048688786221 （理论上任意蓝牙透传模块均可使用，我选择这款是体积做工速度方面验证OK，可以按个人喜好选择）
 
 2.VCCDELAY小板 [嘉立创开源硬件平台审核后更新地址]
 
