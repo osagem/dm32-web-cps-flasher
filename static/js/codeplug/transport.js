@@ -135,7 +135,9 @@ export class CpsSerial {
 		this.bluetooth = bluetooth;
 		// ET25 replies use small notifications. Bound legacy replies below the radio's decoded-stream queue.
 		this.link = new Link(stream, { timeout: bluetooth ? 20000 : cable ? 8000 : 2000 });
-		this.chunk = bluetooth ? 512 : cable ? 4096 : 32768;
+		// A transparent BLE adapter (flasher/ble.js) carries the CPS at BLE rates and replies in small chunks;
+		// the stock DM36 Bluetooth transport keeps its own 512
+		this.chunk = bluetooth ? (stream.isBleAdapter ? (stream.bleChunk || 384) : 512) : cable ? 4096 : 32768;
 		this.radio = null;
 		this.base = 0;
 		this.fast = null;	// the fast protocol's INFO, when the radio speaks it
@@ -160,7 +162,7 @@ export class CpsSerial {
 		if (p.version?.programming_locked === "1" && p.version?.cps_read_pin !== "1") throw new TransportError("programming_locked");
 		const radio = (p.board === "RT950" && String(p.features || "").split(",").includes("RT950_CPS") ? RT950_RADIO : null) || radios.find((r) => r.codeplug?.names?.some((n) => n.toLowerCase() === String(p.board || "").toLowerCase()));
 		if (!radio) throw new TransportError("unknown_radio", { board: p.board || "?" });
-		if (this.bluetooth && radio.id !== "dm36") throw new TransportError("bluetooth_radio");
+		if (this.bluetooth && !this.stream.isBleAdapter && radio.id !== "dm36") throw new TransportError("bluetooth_radio");
 		this.radio = radio;
 		this.base = radio.codeplug.base;
 		this.probe = p;

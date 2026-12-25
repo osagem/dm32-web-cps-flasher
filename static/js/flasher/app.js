@@ -30,7 +30,8 @@ import { radioPicture, holdKeys, hasNoScreen } from "./radiotop.js?v=c16ffd9bbf"
 import { validRef, refShort, firmwareName, betaLink } from "./version.js?v=c16ffd9bbf";
 import { verify, segments, forDevBuild } from "./manifest.js?v=885d0048e2";
 import { Dfu, DfuError, NormalModeError, WebUsbTransport, checkKey, usbSupported } from "./dfu.js?v=c16ffd9bbf";
-import { Link, LinkError, CableError, SerialStream, RFOUNDRY_USB, RFOUNDRY_NET, probe, whyNoAnswer, noAnswerKey, serialSupported, serialApi, browserErrorKey, knownRadioPort } from "./link.js?v=7d53ac3c88";
+import { Link, LinkError, CableError, SerialStream, RFOUNDRY_USB, RFOUNDRY_NET, probe, whyNoAnswer, noAnswerKey, serialSupported, serialApi, browserErrorKey, knownRadioPort, serialChooserOptions } from "./link.js?v=727ef2c342";
+import { BleStream, bluetoothSupported } from "./ble.js?v=c7ae38adb3";
 import { readRadio, makeBundle, openBundle, bundleFolder, notBundle, bundleName, describeFirmware, CODEPLUG_SPAN } from "./backup.js?v=45dbaf244e";
 import { targets, planInternal, planStock, codeplugSectors, writeCodeplug, codeplugLayout } from "./restore.js?v=45dbaf244e";
 import { Selection } from "./select.js?v=c16ffd9bbf";
@@ -43,7 +44,7 @@ import { FakeRadio, simulation, randomBytes, rng } from "./fake.js?v=45dbaf244e"
 import { t, tOr, num, LANG, ROOT, HOME, h, download, filePicker, progressBar, stopBars, logBox, notice, button, spinner, panel, localTime, partNames, barsRunning } from "./dom.js?v=c16ffd9bbf";
 import { stepHistory } from "./stephistory.js?v=c16ffd9bbf";
 import { withTables } from "./tetratables.js?v=2f46118023";
-import * as c7ui from "./c7000ui.js?v=a9d8126410";
+import * as c7ui from "./c7000ui.js?v=6db3691172";
 import { variantWarning, variantVerdict } from "./iapui.js?v=45dbaf244e";
 import { groups as variantGroups } from "./variant.js?v=c16ffd9bbf";
 import { FakeC7000, c7000Simulation, fakeC7000Options } from "./fakec7000.js?v=45dbaf244e";
@@ -90,6 +91,8 @@ function errorText(e) {
 	const raw = e?.message || String(e);
 	if (e instanceof DecisionError && e.key) return said(e.key, e.args) + (e.hint ? " " + t("flash.codec.why_not.hint") : "");
 	const withRaw = (key) => `${t(key)} (${raw})`;
+	// a BLE transparent adapter's link going away: say Bluetooth, not the cable (before browserErrorKey's NetworkError)
+	if (e?.name === "NetworkError" && /bluetooth/i.test(raw)) return withRaw("flash.err.bluetooth_lost");
 	if (e instanceof NetworkModeError) return t("flash.net.found");
 	// the cable's own fault (a port that never opened, an adapter that stopped taking data): what it is, then what to do
 	if (e instanceof CableError) return `${withRaw(`flash.cable.${e.code}`)} ${t("flash.cable.fix")}`;
@@ -520,7 +523,7 @@ async function connectSerial() {
 		if (!serialSupported()) throw new Error(t("flash.err.no_serial"));
 		if (await networkModeSeen() && !(await leaveNetworkMode())) throw new NetworkModeError();
 		const granted = await grantedRFoundryPorts();
-		stream = granted.length ? await SerialStream.open(granted[0]) : await SerialStream.request();
+		stream = granted.length ? await SerialStream.open(granted[0]) : await SerialStream.open(await serialApi().requestPort(serialChooserOptions([RFOUNDRY_USB, ...adapter.CABLES])));
 		useAdapter(adapter.fromSerialInfo(stream.port?.getInfo?.()));
 	}
 	S.link = new Link(stream);
@@ -952,25 +955,55 @@ function simLinks() {
 const updateVersion = () => S.firmware?.manifest.version || selectedFirmwareRelease(true)?.version ||
 	(S.firmwarePreset === "custom" ? t("flash.preset.custom") : "—");
 
-// One port chooser for every radio: RadioFoundry's USB port or a programming cable. Whatever answers names the radio, and
-// the radio's backend takes the connection from there (c7000ui.js adoptCable: no second chooser)
-async function connectForUpdate(status) {
+// One port chooser for every radio: RadioFoundry's USB port, a programming cable, or a BLE transparent adapter (DX32).
+// Whatever answers names the radio, and the radio's backend takes the connection from there (c7000ui.js adoptCable: no
+// second chooser)
+async function connectForUpdate(status, { bluetooth = false, allBluetooth = false } = {}) {
 	let stream = null, link;
+	status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
+	console.info("[flash] update: connecting via", bluetooth ? (allBluetooth ? "Web Bluetooth (all devices)" : "Web Bluetooth") : "Web Serial");
 	if (S.fakeRadio) link = await connectSerial();
 	else if (S.fakeC7) link = new Link(stream = S.fakeC7.stream, { timeout: 1200 });
-	else {
+	else if (bluetooth) {
+		if (!bluetoothSupported()) throw new Error(t("flash.err.no_bluetooth"));
+		// the chooser must open straight from the click: nothing is awaited before requestDevice()
+		stream = allBluetooth ? await BleStream.requestAny() : await BleStream.request();
+		link = new Link(stream, { timeout: 1000 });
+	} else {
 		if (!serialSupported()) throw new Error(t("flash.err.no_serial"));
 		if (await networkModeSeen() && !(await leaveNetworkMode())) throw new NetworkModeError();
-		// a port granted before where RadioFoundry answers needs no chooser
-		const known = await knownRadioPort([RFOUNDRY_USB, ...adapter.CABLES]);
-		stream = known?.stream || await SerialStream.open(await serialApi().requestPort({ filters: [RFOUNDRY_USB, ...adapter.CABLES] }));
+		// a port granted before where RadioFoundry answers needs no chooser (USB ids only: knownRadioPort)
+		const filters = [RFOUNDRY_USB, ...adapter.CABLES];
+		const known = await knownRadioPort(filters);
+		stream = known?.stream || await SerialStream.open(await serialApi().requestPort(serialChooserOptions(filters)));
 		link = new Link(stream, { timeout: 1200 });
 	}
-	status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 	let p, r;
+	const seen = () => ({ received: stream?.received ?? null, first: stream?.first?.length ? Array.from(stream.first, (b) => b.toString(16).padStart(2, "0")).join(" ") : null,
+		lost: stream?.lost ?? null, fault: stream?.fault?.message ?? null, maxNotify: stream?.notifyMax ?? null, write: stream?.writeMethod ?? null });
 	try {
-		p = await probe(link);
-		if (!p) throw await noAnswer(link);
+		const tries = bluetooth ? 3 : 1;
+		for (let attempt = 1; attempt <= tries && !p; attempt++) {
+			if (attempt > 1) {
+				// A BLE module can still be settling its UART bridge just after GATT connects, and the radio's answer
+				// to the module's own connection banner (a lone 0x2D) can reach us after an earlier probe sent:
+				// let it pass, drop what arrived, and ask again
+				await sleep(150);
+				if (stream?.lost) break;
+				stream.clear();
+				stream.first = new Uint8Array(0);
+				stream.received = 0;
+			}
+			const t0 = performance.now();
+			p = await probe(link);
+			const info = { attempt, ms: Math.round(performance.now() - t0), board: p?.board ?? null, git: p?.git ?? null,
+				error: p ? null : String(link.probeError?.message || link.probeError || "no answer"), ...seen() };
+			console.info(bluetooth ? `[flash] probe Bluetooth ${attempt}/${tries}` : "[flash] probe serial", info);
+		}
+		if (!p) {
+			if (bluetooth) console.warn("[flash] Bluetooth probe got no answer", seen());
+			throw await noAnswer(link);
+		}
 		r = radioFromProbe(p);
 		if (!r) throw new Error(t("flash.err.unknown_board", { board: p.board }));
 	} catch (e) {
@@ -1050,22 +1083,37 @@ function updateView() {
 	const status = h("div");
 	const draw = () => {
 		if (!S.now?.probe) {
-			S.forward(button(t("flash.update.connect"), async () => {
+			const connect = (bluetooth, allBluetooth = false) => async (ev) => {
+				const btn = ev?.currentTarget;
+				const siblings = btn ? [...document.querySelectorAll("button")] : [];
+				for (const b of siblings) b.disabled = true;
 				try {
-					await connectForUpdate(status);
+					await connectForUpdate(status, { bluetooth, allBluetooth });
 					status.replaceChildren();
 					render();
 				} catch (e) {
 					await dropSerial();
 					await c7ui.dropC7();
 					// the chooser closed without a pick: no error, only the way on for a radio it couldn't list
-					if (e?.name === "NotFoundError") return status.replaceChildren(serialHelp());
-					status.replaceChildren(connectError(e), connectHelp(e, "flash.update.not_rfoundry"));
+					if (e?.name === "NotFoundError") {
+						console.info("[flash] chooser closed without a pick", bluetooth ? "Bluetooth" : "serial");
+						if (bluetooth) status.replaceChildren();
+						else status.replaceChildren(serialHelp());
+					} else status.replaceChildren(connectError(e), connectHelp(e, "flash.update.not_rfoundry"));
+				} finally {
+					for (const b of siblings) if (b.isConnected) b.disabled = false;
 				}
-			}, { primary: true }));
+			};
+			const btButton = bluetoothSupported() ? button(t("flash.update.connect_bluetooth"), connect(true), { primary: true }) : null;
+			// main action (rightmost): the Bluetooth adapter when the browser has Web Bluetooth, else the cable
+			S.forward(btButton ? [button(t("flash.update.connect"), connect(false)), btButton]
+				: button(t("flash.update.connect"), connect(false), { primary: true }));
+			const scanAll = btButton ? h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); connect(true, true)(ev); } },
+				t("flash.update.scan_all_bluetooth")) : null;
 			out.replaceChildren(panel(t("flash.update.title"), h("p", {}, t("flash.update.lead")),
 				h("ol", { class: "steps" }, h("li", {}, t("flash.update.step_on")), h("li", {}, t("flash.update.step_cable")),
 					h("li", {}, t("flash.update.step_choose"))),
+				btButton ? h("p", { class: "small muted" }, t("flash.update.bluetooth_hint"), " ", scanAll) : null,
 				h("p", { class: "small muted" }, t("flash.update.first_install"), " ",
 					h("a", { href: "#", onclick: (e) => { e.preventDefault(); S.task = "install"; S.step = 0; render(); } }, t("flash.update.to_install"))),
 				status));
@@ -2751,7 +2799,7 @@ async function bringChannels(status, { finish }) {
 	const saved = S.backupDone ? S.backupParts?.find((x) => x.what === "spi-flash")?.data : null;
 	let m;
 	try {
-		m = await import("./migrate.js?v=45dbaf244e");
+		m = await import("./migrate.js?v=adcfbae05e");
 	} catch (e) {
 		diag.error("flash/channels load", e);
 	}
