@@ -4,6 +4,8 @@
 // BH7JAG-DM32... name) and BF_Writer (FF00/FF02/FF01). The stream has the same interface as BluetoothStream and
 // SerialStream, and adds the BLE-specific area 9 version read with DebugLink/cache feature fallback.
 //
+import { parseRadioInfo } from "../flasher/link.js";
+
 // Both adapters are transparent bridges, not DM36's framed ET25 host service. Their GATT writes carry the radio's
 // UART bytes and notifications return the radio's replies. The radio stalls an X 2 frame on a mid-frame gap, so the
 // link sends one whole X 2 frame per <= 240-byte GATT write (bleX2Max 232 + 8 header bytes).
@@ -165,6 +167,7 @@ export class BleStream {
 				BLE_ADAPTERS.flatMap((a) => a.prefixes).join(", ") + ".", "NotSupportedError");
 		}
 		let lastError = null;
+		const retryDelay = options.retryDelay ?? 350;
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			let stream = null;
 			try {
@@ -217,7 +220,7 @@ export class BleStream {
 				log("open failed", { attempt, name: failure?.name, message: failure?.message });
 				if (stream) { try { await stream.close(); } catch { /* already gone */ } }
 				if (failure?.name !== "NetworkError" || attempt >= 3) throw failure;
-				await sleep(350 * attempt);
+				await sleep(retryDelay * attempt);
 			}
 		}
 		throw lastError;
@@ -341,22 +344,10 @@ export async function bleVersion(link) {
 		console.warn("[BLE] area9 short reply:", b ? b.length + " B" : b, "| received=" + (s.received ?? "?"), "| first=[" + first + "]");
 		throw new Error("BLE: area 9 read failed");
 	}
-	const u32 = (o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
-	const txt = (o, n) => {
-		const f = b.subarray(o, o + n);
-		const end = f.indexOf(0) < 0 ? n : f.indexOf(0);
-		return String.fromCharCode(...f.subarray(0, end));
-	};
-	const area9 = {
-		structVersion: u32(0),
-		radioType: u32(4),
-		git: txt(8, 16),
-		built: txt(24, 16),
-		flashId: b.length >= 44 ? u32(40) : null,
-		features: b.length >= 46 ? (b[44] | (b[45] << 8)) : null,
-	};
-	if (!(area9.structVersion >= 1 && area9.structVersion <= 15) || !area9.git) {
-		throw new Error("BLE: area 9 structure invalid (structVersion=" + area9.structVersion + " git=" + JSON.stringify(area9.git) + ")");
+	const area9 = parseRadioInfo(b);
+	if (!area9) {
+		const first = hex(b.subarray(0, 16));
+		throw new Error("BLE: area 9 structure invalid (len=" + b.length + " first=[" + first + "])");
 	}
 	const prof = BLE_RADIO_PROFILES[area9.radioType];
 	if (!prof) {
@@ -364,14 +355,16 @@ export async function bleVersion(link) {
 			", git=" + area9.git + "). Register its board and features in BLE_RADIO_PROFILES and retry.");
 	}
 	// Features: prefer the radio's own DebugLink VERSION answer (most accurate for its firmware). If the BLE adapter
-	// or firmware does not answer it, fall back to the features learned from a cable session for the same git, then
-	// the built-in table. Cap the wait at 2 s so the connection does not stall for the full link timeout.
-	let features = null;
+	// or firmware does not answer it, fall back to the features cached for the same git (saved whenever DebugLink
+	// VERSION answered earlier), then the built-in table. Cap the wait at 2 s so the connection does not stall for
+	// the full link timeout.
+	let features = null, linkVersion = null;
 	try {
 		const prevTimeout = link.timeout;
 		try {
 			link.timeout = 2000;
 			const kv = await link.version();
+			linkVersion = kv || null;
 			if (kv && typeof kv.features === "string" && kv.features) features = kv.features;
 		} finally {
 			link.timeout = prevTimeout;
@@ -383,9 +376,13 @@ export async function bleVersion(link) {
 			const cached = localStorage.getItem("dm32:features:" + area9.git);
 			if (cached) features = cached;
 		} catch { /* private mode or non-browser context */ }
+	} else {
+		try {
+			if (!linkVersion?.git || linkVersion.git === area9.git) localStorage.setItem("dm32:features:" + area9.git, features);
+		} catch { /* private mode or non-browser context */ }
 	}
 	console.info("[BLE] area9 ok", { radioType: area9.radioType, git: area9.git, built: area9.built, features: features.slice(0, 64) });
-	return { board: prof.board, git: area9.git, codec: "", features, display: "", version: {}, area9 };
+	return { board: prof.board, git: area9.git, codec: "", features, display: "", version: linkVersion || {}, area9 };
 }
 
 // Same shape as link.js probe(), using the BLE area 9 version read instead of DebugLink VERSION.
@@ -393,7 +390,16 @@ export async function probeBle(link) {
 	try {
 		const v = await bleVersion(link);
 		let chip = null;
-		try { chip = await link.chip(); } catch { /* older firmware */ }
+		// INFO_CHIP is optional (older firmware): keep a silent radio from stalling the connect for the full timeout.
+		try {
+			const prevTimeout = link.timeout;
+			try {
+				link.timeout = 2000;
+				chip = await link.chip();
+			} finally {
+				link.timeout = prevTimeout;
+			}
+		} catch { /* older firmware */ }
 		return { board: v.board, git: v.git, codec: v.codec, features: v.features || "", display: v.display, version: v, chip };
 	} catch (e) {
 		link.probeError = e;

@@ -106,6 +106,14 @@ def apply(stage):
         patches.append(ROOT / "generator/tetra-channels.patch")
     if 'import { BleStream, bleSupported }' not in app.read_text():
         patches.append(BLE_PATCH)
+    else:
+        # A package already carrying the BLE overlay: verify it is the current patch rather than silently keeping
+        # a stale one from an earlier generator/ble-adapter.patch when refreshing an existing snapshot.
+        env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(stage.parent))
+        check = subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--reverse", "--check", "-C1", "-"],
+                               input=overlay_bytes(stage, BLE_PATCH), cwd=stage, env=env, capture_output=True)
+        if check.returncode:
+            raise ValueError("The CPS package's BLE overlay does not match generator/ble-adapter.patch; rebuild from an unoverlaid package")
     for patch_path in patches:
         # Do not let git discover the enclosing site's repository and reinterpret relative paths.
         env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(stage.parent))

@@ -333,8 +333,6 @@ export class CpsSerial {
 			return this.rt950.plan(want, have);
 		}
 		if (kvTail(want.bytes) || kvTail(have?.bytes)) {
-			// BLE adapter without the fast protocol: continuation tag pages are planned/written/verified by the CPS path
-			if (this.stream?.isBleAdapter && !this.fast) return this.cpsPlan(want, have, { iddb });
 			if (!this.fast?.kvTags || this.rt950 || this.fl?.readPin)
 				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
 			return this.fastPlan(want, have, { iddb });
@@ -405,8 +403,6 @@ export class CpsSerial {
 		if (this.rt950) return this.rt950.write(want, have, { iddb, progress, signal });
 		if (iddb && idDbEnd(want.bytes) > this.end) throw new TransportError("iddb_too_big");
 		if (kvTail(want.bytes) || kvTail(have?.bytes)) {
-			// BLE adapter without the fast protocol: write/verify continuation tag pages through the CPS path
-			if (this.stream?.isBleAdapter && !this.fast) return this.cpsWrite(want, have, { iddb, progress, signal });
 			if (!this.fast?.kvTags || this.rt950 || this.fl?.readPin)
 				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
 			return this.fastWrite(want, have, { iddb, progress, signal });

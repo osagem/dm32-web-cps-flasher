@@ -12,6 +12,7 @@ const { BleStream, BLE_ADAPTERS, BLE_CHUNK, bleSupported, bleVersion, probeBle }
 const { CpsSerial } = await load("../codeplug/transport.js");
 const { FakeCpsRadio } = await load("../codeplug/fakecps.js");
 const { empty, encode, decode, newChannel } = await load("../codeplug/model.js");
+const { encodeArea, kvTail, KV_ADDR } = await load("../codeplug/kv.js");
 const { radios } = JSON.parse(readFileSync(new URL("../data/radios.json", import.meta.url), "utf8"));
 
 function fakeBleDevice({ name = "DX32-PM1AT（BLE）", writeWithoutResponse = true, onStart = null, onWrite = null } = {}) {
@@ -161,6 +162,26 @@ test("BleStream maps BF_Writer to FF00/FF02/FF01 and reports missing services as
 	assert.ok(missing.gatt.disconnects > 0);
 });
 
+test("BleStream.open retries transient GATT connection failures three times and then gives up", async () => {
+	let calls = 0;
+	const flaky = fakeBleDevice({ name: "DX32-PM1AT（BLE）" });
+	const connect = flaky.gatt.connect.bind(flaky.gatt);
+	flaky.gatt.connect = async () => {
+		calls++;
+		if (calls < 3) throw new DOMException("GATT busy", "NetworkError");
+		return connect();
+	};
+	const stream = await BleStream.open(flaky, { settleMs: 30, writeGap: 0, retryDelay: 1 });
+	assert.equal(calls, 3);
+	await stream.close();
+
+	let failed = 0;
+	const down = fakeBleDevice({ name: "DX32-PM1AT（BLE）" });
+	down.gatt.connect = async () => { failed++; throw new DOMException("radio off", "NetworkError"); };
+	await assert.rejects(BleStream.open(down, { retryDelay: 1 }), { name: "NetworkError", message: "radio off" });
+	assert.equal(failed, 3);
+});
+
 test("probeBle retries a refused area 9, prefers DebugLink features, then the cached cable features", async () => {
 	const origLocal = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 	const store = new Map([["dm32:features:abc12345", "FM,IDDB_COMPACT,CPS_FAST"]]);
@@ -199,7 +220,10 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 		};
 		const v = await bleVersion(debug);
 		assert.equal(v.features, "FM,CPS_FAST,SPLASH_COLOR");
+		assert.equal(v.version.features, "FM,CPS_FAST,SPLASH_COLOR");
 		assert.equal(debug.timeout, 3000);
+		// The DebugLink features are cached under the radio's git for a later session without DebugLink.
+		assert.equal(store.get("dm32:features:abc12345"), "FM,CPS_FAST,SPLASH_COLOR");
 
 		store.delete("dm32:features:abc12345");
 		const fallback = await bleVersion({
@@ -218,6 +242,16 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 			async version() { return {}; },
 		});
 		assert.equal(unknown, null);
+
+		const garbled = area9Reply();
+		garbled[8] = 0x01;	// not printable ASCII: not an area 9 structure (link.js parseRadioInfo)
+		const invalid = await probeBle({
+			timeout: 3000,
+			s: { clear() {} },
+			async cpsRead() { return garbled; },
+			async version() { return {}; },
+		});
+		assert.equal(invalid, null);
 	} finally {
 		if (origLocal) Object.defineProperty(globalThis, "localStorage", origLocal); else delete globalThis.localStorage;
 	}
@@ -285,6 +319,66 @@ test("DM-32UV BLE codeplug read, changed-sector write, verify and reload use CPS
 	assert.ok(device.writes.every((w) => w.length <= 240), "each GATT write is at most 240 bytes");
 	assert.ok(radio.writes.length > 0);
 	assert.ok(radio.writes.every(([, len]) => len <= 232), "each X 2 frame carries at most 232 data bytes");
+});
+
+test("BLE without the fast protocol reads an RFKV continuation page but refuses to write one over CPS", async () => {
+	const model = empty();
+	model.channels.push(newChannel({ number: 1, name: "Simplex", rxHz: 146520000, txHz: 146520000 }));
+	const image = encode(model).bytes;
+	image.set(encodeArea([{ key: 0x0001, value: Uint8Array.of(1, 2, 3, 4) }]), KV_ADDR);
+	new DataView(image.buffer).setUint32(KV_ADDR + 12, 0xF000, true);
+	image.set(encodeArea([{ key: 0x0400, value: Uint8Array.of(9, 9, 9, 9) }]), 0xF000);
+	assert.equal(kvTail(image), 0xF000);
+	const radio = new FakeCpsRadio({
+		board: "DM-32UV", base: 0x700000, end: 0xF00000, image, radioInfo: true,
+		features: "FM,DMR,SPLASH_COLOR,SIG_TONES",
+	});
+	let input = new Uint8Array(0);
+	let device;
+	const onWrite = async (bytes) => {
+		const merged = new Uint8Array(input.length + bytes.length);
+		merged.set(input);
+		merged.set(bytes, input.length);
+		input = merged;
+		for (;;) {
+			let length = Infinity;
+			if (input[0] === 0xA5 && input.length >= 6) length = 8 + input[4] + (input[5] << 8);
+			else if (input[0] === 0x52) length = 8;
+			else if (input[0] === 0x43) length = 2;
+			else if (input[0] === 0x58 && input.length >= 2) {
+				if (input[1] === 1) length = 5;
+				else if (input[1] === 3) length = 2;
+				else if (input[1] === 2 && input.length >= 8) length = 8 + (input[6] << 8) + input[7];
+			}
+			if (input.length < length) break;
+			const reply = radio.answer(input.subarray(0, length));
+			input = input.slice(length);
+			for (let offset = 0; offset < reply.length; offset += 17) device.rx.emit(reply.subarray(offset, offset + 17));
+		}
+	};
+	device = fakeBleDevice({
+		name: "DX32-PM1AT（BLE）",
+		onStart: (rx) => { setTimeout(() => rx.emit([0x2D]), 5); },
+		onWrite,
+	});
+	const stream = await BleStream.open(device, { settleMs: 30, writeGap: 0 });
+	const transport = new CpsSerial(stream, { bluetooth: true });
+	try {
+		await transport.identify(radios);
+		assert.equal(transport.fast, null);
+		const before = await transport.read({ iddb: false });
+		assert.equal(kvTail(before.bytes), 0xF000);
+		assert.deepEqual(Array.from(before.bytes.subarray(0xF014, 0xF018)), [9, 9, 9, 9]);
+		const want = before.clone();
+		want.bytes[0xF014] = 0x77;
+		// cpsPlan/cpsWrite cover EDITOR_REGIONS only; the D/F tag slots are outside them, so falling back to CPS
+		// would silently skip the changed continuation page. The fast protocol requirement stays in force.
+		await assert.rejects(() => transport.plan(want, before), /RFKV continuation needs compatible/);
+		await assert.rejects(() => transport.write(want, before), /RFKV continuation needs compatible/);
+		assert.equal(radio.writes.length, 0);
+	} finally {
+		await transport.close();
+	}
 });
 
 // Repo-only metadata checks; the packaged sync stage validates the editor modules without the site shell.
