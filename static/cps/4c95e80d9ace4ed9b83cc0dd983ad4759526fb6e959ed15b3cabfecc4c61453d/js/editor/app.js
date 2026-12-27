@@ -1342,7 +1342,7 @@ async function offerUpdate(c) {
 	const gains = UPDATE_GAINS.filter((f) => String(rel.features || "").split(",").includes(f) && !has.includes(f));
 	diag.note("update offered", { running: v.release || v.git, release: rel.version, gains });
 	const body = [h("p", {}, t("editor.update.text", { radio: c.radio.name, version: rel.version, running }))];
-	if (c.bluetooth) body.push(h("p", {}, t("editor.bluetooth.firmware_cable")));
+	if (c.bluetooth) body.push(h("p", {}, t(S.connection === "ble" ? "editor.ble.firmware" : "editor.bluetooth.firmware_cable")));
 	if (gains.length) body.push(h("p", {}, t("editor.update.gains")), h("ul", {}, ...gains.map((f) => h("li", {}, t(`editor.update.gain.${f}`)))));
 	dialog(t("editor.update.title"), body, t("editor.update.go"), async (close) => {
 		// the flasher's tab needs the port: this one lets go of it (opened first, in the click, so no popup blocker stops it)

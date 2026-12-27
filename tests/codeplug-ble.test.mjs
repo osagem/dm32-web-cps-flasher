@@ -209,7 +209,26 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 		assert.equal(p.board, "DM-32UV");
 		assert.equal(p.git, "abc12345");
 		assert.equal(p.features, "FM,IDDB_COMPACT,CPS_FAST");
+		assert.equal(p.version.git, "abc12345", "without DebugLink the radio info's git is still available");
 		assert.deepEqual(p.chip, { uid: "chip" });
+
+		// The DebugLink VERSION fields (locked state, CPS read PIN, release) stay flat in probe.version, as on cable.
+		const locked = await probeBle({
+			timeout: 3000,
+			s: { clear() {} },
+			async cpsRead() { return area9Reply(); },
+			async version() {
+				return { features: "FM,CPS_FAST,SPLASH_COLOR", programming_locked: "1", cps_read_pin: "1",
+					release: "v2026.12.25", git_time: "1790000000", git: "abc12345" };
+			},
+			async chip() { throw new Error("locked radio refuses INFO_CHIP"); },
+		});
+		assert.equal(locked.version.programming_locked, "1");
+		assert.equal(locked.version.cps_read_pin, "1");
+		assert.equal(locked.version.release, "v2026.12.25");
+		assert.equal(locked.version.git, "abc12345");
+		assert.equal(locked.features, "FM,CPS_FAST,SPLASH_COLOR");
+		assert.equal(locked.chip, null);
 
 		const debug = {
 			timeout: 3000,
@@ -388,7 +407,7 @@ if (existsSync(statePath)) {
 		const state = JSON.parse(readFileSync(statePath, "utf8"));
 		assert.ok(state.overlays.includes("ble-adapter"));
 		const digest = state.editor_digest.split(":")[1];
-		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.radio_err.no_answer_ble"];
+		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.ble.firmware", "editor.radio_err.no_answer_ble"];
 		for (const path of ["codeplug/index.html", "en/codeplug/index.html"]) {
 			const text = readFileSync(new URL("../" + path, import.meta.url), "utf8");
 			assert.match(text, new RegExp(`static/cps/${digest}/js/editor/app\\.js\\?v=${digest.slice(0, 10)}`));
@@ -400,6 +419,7 @@ if (existsSync(statePath)) {
 		assert.match(app, /import \{ BleStream, bleSupported \} from "\.\.\/codeplug\/ble\.js";/);
 		assert.match(app, /value: "ble"/);
 		assert.match(app, /stream = await BleStream\.request\(\);/);
+		assert.match(app, /S\.connection === "ble" \? "editor\.ble\.firmware"/);
 		assert.match(transport, /probeBle\(this\.link\)/);
 		assert.match(transport, /stream\.isBleAdapter \? \(stream\.bleChunk \|\| 384\)/);
 

@@ -400,7 +400,11 @@ export async function probeBle(link) {
 				link.timeout = prevTimeout;
 			}
 		} catch { /* older firmware */ }
-		return { board: v.board, git: v.git, codec: v.codec, features: v.features || "", display: v.display, version: v, chip };
+		// probe.version is the DebugLink VERSION map (programming_locked, cps_read_pin, release, git_time): keep it
+		// flat as link.js probe() does, with the radio info's git as the fallback when DebugLink didn't answer.
+		const debugVersion = v.version || {};
+		const version = { ...debugVersion, git: debugVersion.git || v.git };
+		return { board: v.board, git: v.git, codec: v.codec, features: v.features || "", display: v.display, version, chip };
 	} catch (e) {
 		link.probeError = e;
 		return null;
