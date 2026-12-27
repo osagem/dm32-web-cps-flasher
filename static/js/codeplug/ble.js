@@ -381,11 +381,12 @@ export async function bleVersion(link) {
 	} catch { /* fall back to cache/built-in table */ }
 	if (!features) {
 		features = prof.features;
+		// Only a build with a revision string keys the cache: an empty git would share one entry across builds.
 		try {
-			const cached = localStorage.getItem("dm32:features:" + area9.git);
+			const cached = area9.git ? localStorage.getItem("dm32:features:" + area9.git) : null;
 			if (cached) features = cached;
 		} catch { /* private mode or non-browser context */ }
-	} else {
+	} else if (area9.git) {
 		try {
 			if (!linkVersion?.git || linkVersion.git === area9.git) localStorage.setItem("dm32:features:" + area9.git, features);
 		} catch { /* private mode or non-browser context */ }
@@ -413,8 +414,11 @@ export async function probeBle(link) {
 		// flat as link.js probe() does, with the radio info's git as the fallback when DebugLink didn't answer.
 		const debugVersion = v.version || {};
 		const version = { ...debugVersion, git: debugVersion.git || v.git };
+		// debugLink: the radio answered a DebugLink command (VERSION or INFO_CHIP), so FastLink and STORAGE INFO can
+		// answer too; a radio with neither does not speak the debug link and those probes would only time out.
+		const debugLink = Object.keys(debugVersion).length > 0 || !!chip;
 		return { board: v.board, git: v.git, codec: debugVersion.codec || v.codec || "", features: v.features || "",
-			display: debugVersion.display || v.display || "", version, chip, debugLink: Object.keys(debugVersion).length > 0 };
+			display: debugVersion.display || v.display || "", version, chip, debugLink };
 	} catch (e) {
 		link.probeError = e;
 		return null;

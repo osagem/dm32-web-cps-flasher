@@ -214,9 +214,17 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 		assert.equal(p.board, "DM-32UV");
 		assert.equal(p.git, "abc12345");
 		assert.equal(p.features, "FM,IDDB_COMPACT,CPS_FAST");
-		assert.equal(p.version.git, "abc12345", "without DebugLink the radio info's git is still available");
-		assert.equal(p.debugLink, false);
+		assert.equal(p.version.git, "abc12345", "without DebugLink VERSION the radio info's git is still available");
+		assert.equal(p.debugLink, true, "INFO_CHIP answered, so the debug link itself is reachable");
 		assert.deepEqual(p.chip, { uid: "chip" });
+		const silent = await probeBle({
+			timeout: 3000, s: { clear() {} },
+			async cpsRead() { return area9Reply(); },
+			async version() { throw new Error("DebugLink VERSION unavailable"); },
+			async chip() { throw new Error("INFO_CHIP unavailable"); },
+		});
+		assert.equal(silent.debugLink, false);
+		assert.deepEqual(silent.version, { git: "abc12345" });
 
 		// The DebugLink VERSION fields (locked state, CPS read PIN, release) stay flat in probe.version, as on cable.
 		const locked = await probeBle({
@@ -261,6 +269,26 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 		});
 		assert.ok(fallback.features.split(",").includes("IDDB_COMPACT"));
 		assert.ok(fallback.features.split(",").includes("CPS_FAST"));
+		// An area 9 answer without a revision string neither reads nor writes the shared empty-git cache entry.
+		store.set("dm32:features:", "POISON");
+		const noGit = await bleVersion({
+			timeout: 3000,
+			s: { clear() {} },
+			async cpsRead() { return area9Reply({ git: "" }); },
+			async version() { return {}; },
+		});
+		assert.equal(noGit.git, "");
+		assert.ok(noGit.features.split(",").includes("IDDB_COMPACT"));
+		assert.notEqual(noGit.features, "POISON");
+		const noGitWrite = await bleVersion({
+			timeout: 3000,
+			s: { clear() {} },
+			async cpsRead() { return area9Reply({ git: "" }); },
+			async version() { return { features: "FM,DMR" }; },
+		});
+		assert.equal(noGitWrite.features, "FM,DMR");
+		assert.equal(store.get("dm32:features:"), "POISON");
+		store.delete("dm32:features:");
 
 		const unknown = await probeBle({
 			timeout: 3000,
