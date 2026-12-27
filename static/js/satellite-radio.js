@@ -79,8 +79,12 @@ function profilesChunkPayload(transaction, total, start, profiles) {
 // Only INFO can diagnose support. A later refusal must retain its own
 // transaction error and still take the normal abort path.
 async function satelliteInfo(link, radio) {
-	const advertised = String(radio?.features || "").split(",").includes("SATELLITE_TLE");
-	const disabled = String(radio?.version?.off || "").split(",").includes("SATELLITE_TLE");
+	// The feature list the firmware itself reports in its DebugLink VERSION answer. The BLE probe falls back to a
+	// built-in table for the board when VERSION carries none (it lists SATELLITE_TLE), so only what the radio reported
+	// counts as advertising TLE: the same radio gets the same diagnosis over USB/serial and over BLE.
+	const version = radio?.version && typeof radio.version === "object" ? radio.version : null;
+	const advertised = String((version ? version.features : radio?.features) || "").split(",").includes("SATELLITE_TLE");
+	const disabled = String(version?.off || "").split(",").includes("SATELLITE_TLE");
 	const unavailable = (cause) => {
 		// DebugLink VERSION and the BLE probe name the board as its debug link does ("DM-32UV", "DM-32", "dm32").
 		const dm32 = ["dm32", "dm-32", "dm-32uv"].includes(String(radio?.board || "").toLowerCase());

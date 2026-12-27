@@ -5,7 +5,7 @@ import {
 	AMSAT_BULLETIN, buildTleBundle, DEFAULT_SELECTED_IDS, MAX_SELECTED_PROFILES, filterFmSatellites,
 	parseTleCatalog, SATELLITES,
 } from "./satellite-tle.js";
-import { pushSatelliteBundle } from "./satellite-radio.js?v=a572bd79a1";
+import { pushSatelliteBundle } from "./satellite-radio.js?v=67e7cc3451";
 import {
 	Link, LinkError, SerialStream, RFOUNDRY_USB, browserErrorKey, probe, serialApi, serialSupported,
 } from "./flasher/link.js";

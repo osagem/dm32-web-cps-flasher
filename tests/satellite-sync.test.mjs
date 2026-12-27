@@ -183,7 +183,7 @@ test("Full v7 pushes TLE blocks, commits and verifies both readbacks", async () 
 
 // A transparent BLE adapter wired to a DM-32UV: the CPS area 9 read, DebugLink VERSION/INFO_CHIP and the 0x26
 // satellite commands all arrive as plain UART bytes, with the link framed the same way as over a cable.
-function simulatedBleRadio(features, radioType = 6) {
+function simulatedBleRadio(features, radioType = 6, tle = true) {
 	const data = [];
 	let profiles;
 	const stream = {
@@ -222,7 +222,10 @@ function simulatedBleRadio(features, radioType = 6) {
 			}
 			assert.equal(cmd, 0x26);
 			switch (payload[0]) {
-			case 0: answer([7, 10, 0, 0, 0]); return;	// INFO: protocol 7, 10 slots
+			case 0:	// INFO: protocol 7, 10 slots; status 4: satellite service unavailable
+				if (!tle) { this.reply(frame(cmd | 0x80, seq, Uint8Array.from([4]))); return; }
+				answer([7, 10, 0, 0, 0]);
+				return;
 			case 9: answer([42, 0]); return;	// REPLACE_BEGIN: transaction 42
 			case 3: {
 				assert.ok(payload.length <= 64);
@@ -273,4 +276,13 @@ test("a BLE radio with an unregistered area 9 model keeps the probe reason the p
 	assert.match(link.probeError?.message || "", /^BLE: (?:area 9 structure invalid|unsupported radio type)/);
 	const tool = readFileSync(new URL("../static/js/tletool.js", import.meta.url), "utf8");
 	assert.match(tool, /\^BLE: \(\?:area 9 structure invalid\|unsupported radio type\)/);
+});
+
+test("a BLE probe whose VERSION omits the feature list keeps the DM-32UV firmware diagnosis", async () => {
+	const link = new Link(simulatedBleRadio("", 6, false), { timeout: 1000 });
+	const radio = await probeBle(link);
+	assert.ok(radio.features.split(",").includes("SATELLITE_TLE"), "the built-in DM-32UV table lists SATELLITE_TLE");
+	assert.equal(radio.version.features, "", "but the radio itself reported no features");
+	await assert.rejects(pushSatelliteBundle(link, bundle, undefined, radio),
+		{ translationKey: "tools.satellite.status.dm32_firmware" });
 });
