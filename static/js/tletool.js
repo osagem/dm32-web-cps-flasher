@@ -240,6 +240,8 @@ function bleErrorKey(error) {
 		return /Web Bluetooth/i.test(error.message || "") ? "flash.err.no_bluetooth" : "tools.satellite.status.ble_adapter";
 	if (error?.name === "NotAllowedError" || error?.name === "SecurityError") return "tools.satellite.status.ble_denied";
 	if (error?.name === "NetworkError" || error?.name === "InvalidStateError") return "tools.satellite.status.ble_lost";
+	// requestDevice(): the chooser was cancelled or the computer has no usable Bluetooth adapter.
+	if (error?.name === "NotFoundError") return "tools.satellite.status.ble_no_device";
 	return browserErrorKey(error);
 }
 
@@ -304,8 +306,9 @@ pushBleButton.addEventListener("click", async () => {
 		const radio = await probeBle(link);
 		// A link that dropped while identifying is a connection loss, not an unrecognised radio.
 		if (!radio && ["NetworkError", "InvalidStateError"].includes(link.probeError?.name)) throw link.probeError;
+		if (!radio) throw new Error(t("tools.satellite.status.radio_not_found_ble"));
 		// The TLE commands are debug-link commands: a radio without the debug link cannot take a push.
-		if (!radio || radio.debugLink === false) throw new Error(t("tools.satellite.status.radio_not_found_ble"));
+		if (radio.debugLink === false) throw new Error(t("tools.satellite.status.ble_nodebug"));
 		await pushSatelliteBundle(link, bundle, setPushProgress, radio);
 		succeeded = true;
 	} catch (error) {

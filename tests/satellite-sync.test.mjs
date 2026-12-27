@@ -110,7 +110,8 @@ test("both updater pages offer a BLE push left of the USB/serial push and carry 
 		assert.ok(page.includes(`${prefix}static/js/tletool.js?v=${toolHash}`), "the page loads the current tletool.js");
 		for (const key of ["tools.satellite.push_ble", "tools.satellite.status.radio_connecting_ble",
 			"tools.satellite.status.radio_not_found_ble", "tools.satellite.status.ble_adapter",
-			"tools.satellite.status.ble_denied", "tools.satellite.status.ble_lost", "flash.err.no_bluetooth"])
+			"tools.satellite.status.ble_denied", "tools.satellite.status.ble_lost", "tools.satellite.status.ble_nodebug",
+			"tools.satellite.status.ble_no_device", "flash.err.no_bluetooth"])
 			assert.ok(t[key]?.trim(), `${lang || "es/"} satellite page has ${key}`);
 		assert.ok(t["tools.satellite.push_ble"].includes("BLE"));
 	}
@@ -124,7 +125,9 @@ test("both updater pages offer a BLE push left of the USB/serial push and carry 
 		/const radio = await probeBle\(link\);/,
 		/if \(!radio \&\& \["NetworkError", "InvalidStateError"\]\.includes\(link\.probeError\?\.name\)\) throw link\.probeError;/,
 		/error\?\.name === "NetworkError" \|\| error\?\.name === "InvalidStateError"\) return "tools\.satellite\.status\.ble_lost";/,
-		/if \(!radio \|\| radio\.debugLink === false\) throw new Error\(t\("tools\.satellite\.status\.radio_not_found_ble"\)\);/,
+		/if \(!radio\) throw new Error\(t\("tools\.satellite\.status\.radio_not_found_ble"\)\);/,
+		/if \(radio\.debugLink === false\) throw new Error\(t\("tools\.satellite\.status\.ble_nodebug"\)\);/,
+		/if \(error\?\.name === "NotFoundError"\) return "tools\.satellite\.status\.ble_no_device";/,
 		/await pushSatelliteBundle\(link, bundle, setPushProgress, radio\);/,
 		/if \(stream\) await stream\.close\(\);/,
 	])
