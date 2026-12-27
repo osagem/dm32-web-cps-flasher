@@ -378,13 +378,16 @@ test("a BLE radio without DebugLink identifies over CPS without probing FastLink
 	assert.ok(Date.now() - startedStorage < 500);
 	assert.ok(!commands.includes(CMD.STORAGE));
 	// who() identifies again (one fresh area 9 read) but neither VERSION nor INFO_CHIP is asked again: the debug link
-	// stayed silent on this connection already, so both would only time out at their 2 s cap again.
+	// stayed silent on this connection already, so both would only time out at their 2 s cap again. Without INFO_CHIP
+	// the connection's stable marker is the identity, so onLine() keeps the read image (and dbKnown) for this radio.
 	const startedWho = Date.now();
-	assert.equal(await transport.who(radios), null);
+	assert.equal(transport.probe.chip, null);
+	assert.equal(await transport.who(radios), "ble");
 	assert.ok(Date.now() - startedWho < 500);
 	assert.deepEqual(commands, [CMD.VERSION, CMD.INFO_CHIP]);
 	assert.equal(area9Reads, 2);
 	assert.equal(transport.probe.debugLink, false);
+	assert.equal(await transport.who(radios), "ble");
 });
 
 test("DM-32UV BLE codeplug read, changed-sector write, verify and reload use CPS chunks 384 and X 2 frames <=232", async (t) => {
@@ -554,10 +557,10 @@ if (existsSync(statePath)) {
 		assert.match(transport, /stream\.isBleAdapter \? \(stream\.bleChunk \|\| 384\)/);
 		assert.match(transport, /p\.debugLink === false/);
 		assert.match(transport, /Math\.min\(prevTimeout, 4000\)/);
-		assert.match(transport, /if \(this\.stream\?\.isBleAdapter\) return this\.probe\.chip\?\.uid \?\? null;/);
 		assert.match(transport, /this\.flash = this\.stream\?\.isBleAdapter \? \(p\.flash \?\? null\) : await this\.link\.flashSize\(\);/);
 		assert.match(transport, /const cap = this\.stream\?\.isBleAdapter && Number\.isFinite\(prev\) && prev > 4000;/);
 		assert.match(transport, /if \(this\.stream\?\.isBleAdapter && this\.probe\?\.debugLink === false\) return null;/);
+		assert.match(transport, /if \(this\.stream\?\.isBleAdapter\) return this\.probe\.chip\?\.uid \?\? "ble";/);
 
 		const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 		const entries = JSON.parse(worker.match(/const PRECACHE = (\[.*?\]);/s)[1]);

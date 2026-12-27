@@ -240,8 +240,11 @@ export class CpsSerial {
 		await this.identify(radios);
 		if (this.probe.version?.programming_locked === "1") return null;
 		// probeBle already read INFO_CHIP (within its short cap) during identify: reuse it instead of a second debug
-		// link round trip, which would wait out the 20 s Bluetooth timeout on firmware without INFO_CHIP.
-		if (this.stream?.isBleAdapter) return this.probe.chip?.uid ?? null;
+		// link round trip, which would wait out the 20 s Bluetooth timeout on firmware without INFO_CHIP. Without a
+		// uid the connection itself is the identity: a BLE adapter is wired to one radio, and returning null would make
+		// onLine() treat the same radio as swapped on every check, dropping the read image and dbKnown, so the next
+		// write would rewrite the whole ID database.
+		if (this.stream?.isBleAdapter) return this.probe.chip?.uid ?? "ble";
 		try {
 			return (await this.link.chip())?.uid ?? null;
 		} catch {
