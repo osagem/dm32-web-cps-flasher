@@ -354,6 +354,9 @@ export async function bleVersion(link) {
 				// (thrown) may retry within the same budget.
 				await sleep(lastError ? 100 : 120);
 				link.s?.clear?.();
+				// The pause counts against the budget too: once it has run out, don't send a last ask that would only
+				// time out at the 1 ms floor.
+				if (AREA9_BUDGET - (Date.now() - started) <= 0) break;
 			}
 			try {
 				b = await ask();

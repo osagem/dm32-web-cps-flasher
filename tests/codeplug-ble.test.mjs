@@ -364,6 +364,27 @@ test("bleVersion bounds the whole area 9 read, retries included, and restores th
 		await assert.rejects(bleVersion(flaky), /BLE: area 9 read failed/);
 		assert.equal(calls, 2);
 		assert.equal(flaky.timeout, 3000);
+
+		// The retry pause counts against the budget: a lost reply near the end leaves no room for another ask.
+		const realSetTimeout = globalThis.setTimeout;
+		globalThis.setTimeout = (fn, ms, ...args) => realSetTimeout(() => { now += ms || 0; fn(...args); }, 0);
+		try {
+			let lateCalls = 0;
+			const late = {
+				timeout: 20000,
+				s: { clear() {} },
+				async cpsRead() {
+					lateCalls++;
+					now += 3980;	// nearly the whole 4 s budget is gone
+					throw new Error("no answer to a codeplug read");
+				},
+			};
+			await assert.rejects(bleVersion(late), /no answer/);
+			assert.equal(lateCalls, 1, "no second ask once the retry pause would overrun the budget");
+			assert.equal(late.timeout, 20000);
+		} finally {
+			globalThis.setTimeout = realSetTimeout;
+		}
 	} finally {
 		Date.now = realNow;
 	}
