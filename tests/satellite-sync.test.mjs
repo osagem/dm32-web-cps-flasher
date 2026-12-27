@@ -29,14 +29,17 @@ function simulatedLink(reply) {
 }
 
 test("VERSION explicitly disables TLE on older Full images, so no transaction is sent", async () => {
-	const radio = { ...dm32, version: { off: "DIAG,SATELLITE_TLE,AIR_RAW" } };
-	const link = simulatedLink(() => assert.fail("unexpected command"));
-	await assert.rejects(pushSatelliteBundle(link, bundle, undefined, radio),
-		{ translationKey: "tools.satellite.status.dm32_firmware" });
+	for (const board of ["dm32", "DM-32UV"]) {
+		const radio = { ...dm32, board, version: { off: "DIAG,SATELLITE_TLE,AIR_RAW" } };
+		const link = simulatedLink(() => assert.fail("unexpected command"));
+		await assert.rejects(pushSatelliteBundle(link, bundle, undefined, radio),
+			{ translationKey: "tools.satellite.status.dm32_firmware" });
+	}
 });
 
 test("0x26 status 4 on INFO distinguishes missing support from unavailable storage", async () => {
-	for (const [radio, reason] of [[dm32, "dm32_firmware"], [full, "storage_unavailable"], [{ board: "dm36" }, "unavailable"]]) {
+	for (const [radio, reason] of [[dm32, "dm32_firmware"], [{ board: "DM-32UV" }, "dm32_firmware"],
+		[{ board: "DM-32" }, "dm32_firmware"], [full, "storage_unavailable"], [{ board: "dm36" }, "unavailable"]]) {
 		const ops = [];
 		const link = simulatedLink((payload) => { ops.push([...payload]); return [4]; });
 		await assert.rejects(pushSatelliteBundle(link, bundle, undefined, radio),

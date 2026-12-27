@@ -82,8 +82,9 @@ async function satelliteInfo(link, radio) {
 	const advertised = String(radio?.features || "").split(",").includes("SATELLITE_TLE");
 	const disabled = String(radio?.version?.off || "").split(",").includes("SATELLITE_TLE");
 	const unavailable = (cause) => {
-		const reason = advertised ? "storage_unavailable" :
-			radio?.board === "dm32" ? "dm32_firmware" : "unavailable";
+		// DebugLink VERSION and the BLE probe name the board as its debug link does ("DM-32UV", "DM-32", "dm32").
+		const dm32 = ["dm32", "dm-32", "dm-32uv"].includes(String(radio?.board || "").toLowerCase());
+		const reason = advertised ? "storage_unavailable" : dm32 ? "dm32_firmware" : "unavailable";
 		return Object.assign(new Error("Satellite TLE service unavailable", { cause }),
 			{ translationKey: `tools.satellite.status.${reason}` });
 	};
