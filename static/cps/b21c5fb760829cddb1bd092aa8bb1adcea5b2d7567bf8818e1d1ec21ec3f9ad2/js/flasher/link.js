@@ -61,6 +61,15 @@ export function browserErrorKey(e) {
 // Web Serial, or WebUSB standing in for it where Web Serial reaches no USB device (usbserial.js)
 export const serialSupported = () => typeof navigator !== "undefined" && ("serial" in navigator || usbSerialNeeded());
 
+// requestPort() options for a chooser that also offers platform serial ports. Chrome on desktop enumerates every
+// platform serial device as a port with no USB ids: macOS lists /dev/cu.*, including the node a Bluetooth SPP adapter
+// creates (cu.DX32-PM1ATSPP). A SerialPortFilter can only name a usbVendorId or a bluetoothServiceClassId, so any USB
+// filter list hides those ports; leaving filters out lists every port (the cables and the radio among them). The
+// WebUSB stand-in on Android (usbserial.js) has no platform serial ports and needs its USB filters.
+export function serialChooserOptions(filters = []) {
+	return usbSerialNeeded() ? { filters } : {};
+}
+
 // CRC-16/CCITT-FALSE
 export function crc16(data, crc = 0xFFFF) {
 	for (const b of data) {
@@ -115,7 +124,22 @@ const GLITCH_BURST = 20, GLITCH_PAUSE = 20, GLITCH_NOTE = 100;
 // How long the port may take to open, and to take a write (plus the write's time on the line), in ms. A healthy
 // adapter does both at once; one whose driver hangs never does, and the page would wait on it forever. A tab the
 // browser froze meanwhile gets LATE_GRACE more, so its timer can't win against a write that did finish.
-export const limits = { open: 10000, write: 5000, sendCheck: 1500 };
+// A platform serial port with no USB ids (macOS /dev/cu.*, a Bluetooth SPP node among them) can take a good many
+// seconds to open: the OS waits for the Bluetooth connection before open() answers.
+export const limits = { open: 10000, openPlatform: 25000, write: 5000, sendCheck: 1500 };
+// SerialPort -> its port.open() promise while Chrome hasn't settled it; one that outlasted limits stays here
+const portOpens = new WeakMap();
+// SerialPort -> tail of SerialStream.open() calls, so two callers never open the same port at once
+const openQueue = new WeakMap();
+function beginPortOpen(port, opts) {
+	const pending = portOpens.get(port);
+	if (pending) return pending;
+	const p = Promise.resolve().then(() => port.open(opts));
+	portOpens.set(port, p);
+	const clear = () => { if (portOpens.get(port) === p) portOpens.delete(port); };
+	p.then(clear, clear);
+	return p;
+}
 // The send check a programming cable gets as it opens (sendsData): this many bytes of 0xFF, through a port opened with a
 // buffer of SEND_CHECK_CHUNK, must leave within their time on the line plus limits.sendCheck. An adapter whose sending
 // side hung takes about 1-3 KB into the system's queue and then nothing more, while its receiving side still works, so
@@ -192,14 +216,38 @@ export class SerialStream {
 	// A USB-serial programming cable gets the send check first (sendsData): one whose adapter takes no data fails here,
 	// as a cable fault, instead of in a later step as a radio that never answers
 	static async open(port, baudRate = 115200) {
-		const opening = (p) => within(p, limits.open).then((r) => {
+		// one open at a time per port: a second one while the first is pending is refused by Chrome
+		const prior = openQueue.get(port) || Promise.resolve();
+		const run = prior.catch(() => {}).then(() => SerialStream.openNow(port, baudRate));
+		const tail = run.catch(() => {});
+		openQueue.set(port, tail);
+		tail.then(() => { if (openQueue.get(port) === tail) openQueue.delete(port); });
+		return run;
+	}
+
+	static async openNow(port, baudRate = 115200) {
+		const platform = (port.getInfo?.() || {}).usbVendorId === undefined && !(port instanceof UsbSerialPort);
+		const limit = platform ? limits.openPlatform : limits.open;
+		const opening = (p) => within(p, limit).then((r) => {
 			if (r !== LATE) return;
-			note("serial port did not open", `${limits.open} ms`);
-			throw new CableError("stalled", `the port did not open within ${Math.round(limits.open / 1000)} s`);
+			note("serial port did not open", `${limit} ms`);
+			throw new CableError("stalled", `the port did not open within ${Math.round(limit / 1000)} s`);
 		});
 		const openFresh = async (opts) => {
+			// A port.open() from an earlier try may still be in flight (a slow port that outlasted its limit, or the
+			// user picking the port again): Chrome refuses another open() on it until that one settles, so await it.
+			const pending = portOpens.get(port);
+			if (pending) {
+				let settled = false;
+				try { await opening(pending); settled = true; }
+				catch (e) { if (e instanceof CableError) throw e; /* the earlier open failed: open afresh */ }
+				if (settled) {
+					try { await port.close(); }
+					catch (e) { note("serial port did not close", String(e?.message || e)); }
+				}
+			}
 			try {
-				await opening(port.open(opts));
+				await opening(beginPortOpen(port, opts));
 			} catch (e) {
 				// still open from an earlier connection of this page (the user picked the same radio again): closed and
 				// opened afresh, so its settings are these
@@ -207,7 +255,7 @@ export class SerialStream {
 				// a port another stream of this page is reading stays as it is: close() refuses it, and the error stands
 				try { await port.close(); } catch { throw e; }
 				note("serial port was still open: closed and opened again");
-				await opening(port.open(opts));
+				await opening(beginPortOpen(port, opts));
 			}
 		};
 		if (usbSerialChip(port.getInfo?.()) && !(port instanceof UsbSerialPort)) {
@@ -495,7 +543,8 @@ export class Link {
 
 	// Read [addr, addr + size) of an area in pieces; stops early (and says so) when the radio refuses. RadioFoundry answers up
 	// to 32 KB per read, older builds 2045 bytes (open-firmware-cps.md 2.1): each read takes what comes back.
-	async cpsDump(area, addr, size, { chunk = 32768, progress = () => {}, signal } = {}) {
+	async cpsDump(area, addr, size, { chunk = this.s.transport === "bluetooth" ? (this.s.bleChunk || 384) : 32768,
+		progress = () => {}, signal } = {}) {
 		const out = new Uint8Array(size);
 		let done = 0;
 		while (done < size) {
@@ -532,9 +581,11 @@ export class Link {
 		};
 		this.writeFailure = null;
 		if (!await ok(new Uint8Array([0x58, 1, sector >> 16, (sector >> 8) & 0xFF, sector & 0xFF]), `X 1 sector 0x${addr.toString(16)}`)) return false;
+		// BLE transparent adapters: one whole X 2 frame per ATT write (<= 244 B): cap the part; cable keeps 1024
+		const x2step = this.s.bleX2Max || 1024;
 		for (const [a, data] of parts) {
-			for (let o = 0; o < data.length; o += 1024) {
-				const part = data.subarray(o, o + 1024);
+			for (let o = 0; o < data.length; o += x2step) {
+				const part = data.subarray(o, o + x2step);
 				if (!await ok(concat(new Uint8Array([0x58, 2]), be32(a + o), new Uint8Array([part.length >> 8, part.length & 0xFF]), part), `X 2 0x${(a + o).toString(16)} ${part.length}`)) return false;
 			}
 		}
@@ -563,11 +614,14 @@ export async function probe(link) {
 }
 
 // Ports this site was granted before and that are plugged in now (the browser's chooser marks them paired), as a
-// chooser with these filters would list them
+// chooser with these filters would list them. A port with no USB ids (a platform serial port: macOS's /dev/cu.*,
+// Bluetooth SPP included) matches no USB filter, but an unfiltered chooser (serialChooserOptions) lists it, so a
+// port the user granted there is offered here too.
 export async function grantedPorts(filters) {
 	if (!serialSupported()) return [];
 	return (await serialApi().getPorts()).filter((p) => {
-		const i = p.getInfo();
+		const i = p.getInfo?.() || {};
+		if (i.usbVendorId === undefined) return true;
 		return filters.some((f) => i.usbVendorId === f.usbVendorId && (f.usbProductId === undefined || i.usbProductId === f.usbProductId));
 	});
 }
@@ -580,6 +634,10 @@ export async function grantedPorts(filters) {
 export async function knownRadioPort(filters, want = () => true) {
 	let stuck = null;
 	for (const port of await grantedPorts(filters)) {
+		// A platform serial port (no USB ids: macOS /dev/cu.*, a Bluetooth SPP node among them) can take seconds to
+		// open, which would spend the click's user activation before the chooser could open for it: the unfiltered
+		// chooser (serialChooserOptions) offers it instead
+		if ((port.getInfo?.() || {}).usbVendorId === undefined) continue;
 		let stream;
 		try {
 			stream = await SerialStream.open(port);

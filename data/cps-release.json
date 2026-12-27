@@ -1,7 +1,7 @@
 {
   "version": "2026.12.25-7b872bbf",
   "digest": "sha256:385d32302c5224998c7ffd011bc6065cffeea3f215592c122b1e8eef54faf4cc",
-  "editor_digest": "sha256:6f0cd7106eb45188d0b525e4bcf1cc839f7888533c4115ab996935648cb200c7",
+  "editor_digest": "sha256:b21c5fb760829cddb1bd092aa8bb1adcea5b2d7567bf8818e1d1ec21ec3f9ad2",
   "overlays": [
     "dm36-bluetooth",
     "auto-digital",
@@ -14,6 +14,7 @@
     "nxdn-scrambler",
     "tetra-channels",
     "keep-radio-quick-keys",
-    "startup-tone"
+    "startup-tone",
+    "ble-adapter"
   ]
 }

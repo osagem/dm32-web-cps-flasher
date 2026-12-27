@@ -18,6 +18,7 @@ import { KV_ADDR, kvTail, kvUpload, kvSector, kvEnd, decodeArea } from "./kv.js"
 import { readHeader, extent, AREA1, AREA1_SIZE, AREA2 } from "./iddb.js";
 import { GENERAL, BOOT_TEXT } from "./records.js";
 import { Link, probe, whyNoAnswer } from "../flasher/link.js";
+import { probeBle } from "./ble.js";
 import { crc32, sleep } from "../flasher/bytes.js";
 import { encodeBlock } from "../flasher/lz4.js";
 import { FastLink, FastError, BLOCK, REASON } from "./fastlink.js";
@@ -136,7 +137,7 @@ export class CpsSerial {
 		this.bluetooth = bluetooth;
 		// ET25 replies use small notifications. Bound legacy replies below the radio's decoded-stream queue.
 		this.link = new Link(stream, { timeout: bluetooth ? 20000 : cable ? 8000 : 2000 });
-		this.chunk = bluetooth ? 512 : cable ? 4096 : 32768;
+		this.chunk = bluetooth ? (stream.isBleAdapter ? (stream.bleChunk || 384) : 512) : cable ? 4096 : 32768;
 		this.radio = null;
 		this.base = 0;
 		this.fast = null;	// the fast protocol's INFO, when the radio speaks it
@@ -150,7 +151,7 @@ export class CpsSerial {
 	// that aren't the debug link (another firmware). A radio without a settings region (a memory chip too small for its
 	// board's flash map) stores no codeplug and refuses every write: it is no_storage, before anything is read
 	async identify(radios) {
-		const p = await probe(this.link);
+		const p = this.stream?.isBleAdapter ? await probeBle(this.link) : await probe(this.link);
 		if (!p) {
 			if (this.bluetooth) throw new TransportError("no_answer_bluetooth");
 			const why = { ...(await whyNoAnswer(this.link)), cable: this.cable };
@@ -161,7 +162,7 @@ export class CpsSerial {
 		if (p.version?.programming_locked === "1" && p.version?.cps_read_pin !== "1") throw new TransportError("programming_locked");
 		const radio = (p.board === "RT950" && String(p.features || "").split(",").includes("RT950_CPS") ? RT950_RADIO : null) || radios.find((r) => r.codeplug?.names?.some((n) => n.toLowerCase() === String(p.board || "").toLowerCase()));
 		if (!radio) throw new TransportError("unknown_radio", { board: p.board || "?" });
-		if (this.bluetooth && radio.id !== "dm36") throw new TransportError("bluetooth_radio");
+		if (this.bluetooth && radio.id !== "dm36" && !this.stream?.isBleAdapter) throw new TransportError("bluetooth_radio");
 		this.radio = radio;
 		this.base = radio.codeplug.base;
 		this.probe = p;
@@ -260,8 +261,14 @@ export class CpsSerial {
 		const img = await this.fastOr(() => this.fastRead({ iddb, progress, signal, cache }), () => this.cpsRead({ iddb, progress, signal }));
 		const offset = kvTail(img.bytes);
 		if (offset) {
-			if (!this.fast?.kvTags || this.fl?.readPin) throw new Error("RFKV continuation needs compatible firmware and full access");
-			await this.fastBlocks(img, [[offset, kvEnd(offset)]], { signal, cache });
+			if (this.stream?.isBleAdapter && !this.fast) {
+				// BLE adapter without the fast protocol: read the continuation tag page over CPS
+				await this.cpsGet(img, [[offset, kvEnd(offset)]], { signal });
+			} else if (!this.fast?.kvTags || this.fl?.readPin) {
+				throw new Error("RFKV continuation needs compatible firmware and full access");
+			} else {
+				await this.fastBlocks(img, [[offset, kvEnd(offset)]], { signal, cache });
+			}
 			if (decodeArea(img.bytes).state !== "valid") throw new Error("Damaged RFKV continuation");
 		}
 		return img;
@@ -326,6 +333,8 @@ export class CpsSerial {
 			return this.rt950.plan(want, have);
 		}
 		if (kvTail(want.bytes) || kvTail(have?.bytes)) {
+			// BLE adapter without the fast protocol: continuation tag pages are planned/written/verified by the CPS path
+			if (this.stream?.isBleAdapter && !this.fast) return this.cpsPlan(want, have, { iddb });
 			if (!this.fast?.kvTags || this.rt950 || this.fl?.readPin)
 				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
 			return this.fastPlan(want, have, { iddb });
@@ -396,6 +405,8 @@ export class CpsSerial {
 		if (this.rt950) return this.rt950.write(want, have, { iddb, progress, signal });
 		if (iddb && idDbEnd(want.bytes) > this.end) throw new TransportError("iddb_too_big");
 		if (kvTail(want.bytes) || kvTail(have?.bytes)) {
+			// BLE adapter without the fast protocol: write/verify continuation tag pages through the CPS path
+			if (this.stream?.isBleAdapter && !this.fast) return this.cpsWrite(want, have, { iddb, progress, signal });
 			if (!this.fast?.kvTags || this.rt950 || this.fl?.readPin)
 				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
 			return this.fastWrite(want, have, { iddb, progress, signal });

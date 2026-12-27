@@ -13,11 +13,12 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BLUETOOTH_PATCH = ROOT / "generator/bluetooth-cps.patch"
+BLE_PATCH = ROOT / "generator/ble-adapter.patch"
 P25_KEY_ID_PATCH = ROOT / "generator/p25-key-id.patch"
 RT950_PATCH = ROOT / "generator/rt950-cps.patch"
 RFKV_PATCH = ROOT / "generator/rfkv.patch"
 RT10_KEY_PATCH = ROOT / "generator/rt10-keys.patch"
-OVERLAYS = ("dm36-bluetooth", "auto-digital", "serial-cable-filters", "p25-key-id-format", "rt950-native-cps-v1", "rt10-talkaround", "rfkv-channel-continuation", "flash-sums-retry", "nxdn-scrambler", "tetra-channels", "keep-radio-quick-keys", "startup-tone")
+OVERLAYS = ("dm36-bluetooth", "auto-digital", "serial-cable-filters", "p25-key-id-format", "rt950-native-cps-v1", "rt10-talkaround", "rfkv-channel-continuation", "flash-sums-retry", "nxdn-scrambler", "tetra-channels", "keep-radio-quick-keys", "startup-tone", "ble-adapter")
 PAGES = ("codeplug/index.html", "en/codeplug/index.html")
 CATALOG = re.compile(r'(<script type="application/json" id="i18n">)(.*?)(</script>)', re.S)
 ENTRY = re.compile(r'(<script type="module" src="(?:\.\./)+)static/(?:cps/[a-f0-9]{64}/)?js/editor/app\.js(?:\?v=[^"]+)?("></script>)')
@@ -31,8 +32,8 @@ def strings(language):
     values["editor.mode_name.DSTAR"] = "D-STAR"
     overlay_labels = {"editor.sig.startup", "editor.mode_name.DSTAR", "editor.ctab.tetra", "editor.connection", "editor.keys.p25_id_format", "editor.keys.id_hex", "editor.keys.id_decimal"}
     return {key: value for key, value in values.items() if key in overlay_labels or
-            key.startswith(("editor.connection.", "editor.bluetooth.", "editor.rt950.", "editor.rt10.", "editor.problem.rt950", "editor.radio_err.no_bluetooth",
-                            "editor.radio_err.no_answer_bluetooth", "editor.radio_err.bluetooth_radio"))}
+            key.startswith(("editor.connection.", "editor.bluetooth.", "editor.ble.", "editor.rt950.", "editor.rt10.", "editor.problem.rt950", "editor.radio_err.no_bluetooth",
+                            "editor.radio_err.no_answer_bluetooth", "editor.radio_err.no_answer_ble", "editor.radio_err.bluetooth_radio"))}
 
 
 def translated(html, language):
@@ -103,6 +104,8 @@ def apply(stage):
         patches.append(ROOT / "generator/nxdn-scrambler.patch")
     if '"TETRA_TMO"' not in (stage / "static/js/codeplug/modes.js").read_text():
         patches.append(ROOT / "generator/tetra-channels.patch")
+    if 'import { BleStream, bleSupported }' not in app.read_text():
+        patches.append(BLE_PATCH)
     for patch_path in patches:
         # Do not let git discover the enclosing site's repository and reinterpret relative paths.
         env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(stage.parent))
@@ -129,6 +132,7 @@ def apply(stage):
 		file.set(radio.subarray(quickStart, quickEnd), quickStart);""")
         files.write_text(js, newline="\n")
     shutil.copy(ROOT / "static/js/codeplug/bluetooth.js", stage / "static/js/codeplug/bluetooth.js")
+    shutil.copy(ROOT / "static/js/codeplug/ble.js", stage / "static/js/codeplug/ble.js")
     # Use the same paced macOS Web Serial transport as the flasher. Packaged imports use plain paths.
     link = (ROOT / "static/js/flasher/link.js").read_text()
     (stage / "static/js/flasher/link.js").write_text(MODULE_VERSION.sub(r"\1", link), newline="\n")

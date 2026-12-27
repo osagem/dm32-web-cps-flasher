@@ -13,6 +13,7 @@ import { cloneFile, readClone, readPrefs, applyPrefs } from "./dm32clone.js";
 import { equal } from "../flasher/bytes.js";
 import { SerialStream, serialSupported, serialApi, RFOUNDRY_USB, browserErrorKey, knownRadioPort } from "../flasher/link.js";
 import { BluetoothStream, bluetoothSupported } from "../codeplug/bluetooth.js";
+import { BleStream, bleSupported } from "../codeplug/ble.js";
 import { CodeplugImage, IDDB_HEADER, EDITOR_REGIONS } from "../codeplug/image.js";
 import { decode, encode, empty, remove, validate, newChannel, newContact, numberAll, assignNumbers } from "../codeplug/model.js";
 import { LIMITS, decodeGeneral } from "../codeplug/records.js";
@@ -184,9 +185,11 @@ function renderToolbar(errors) {
 			S.connection = value;
 			refresh();
 			if (value === "bluetooth") say(t(bluetoothSupported() ? "editor.bluetooth.help" : "editor.radio_err.no_bluetooth"), "info");
+			if (value === "ble") say(t(bleSupported() ? "editor.ble.help" : "editor.radio_err.no_bluetooth"), "info");
 		});
 	} }, h("option", { value: "cable", selected: S.connection === "cable" }, t("editor.connection.cable")),
-		h("option", { value: "bluetooth", selected: S.connection === "bluetooth" }, t("editor.connection.bluetooth")));
+		h("option", { value: "bluetooth", selected: S.connection === "bluetooth" }, t("editor.connection.bluetooth")),
+		h("option", { value: "ble", selected: S.connection === "ble" }, t("editor.connection.ble")));
 	const save = h("details", { class: "ed-menu" }, h("summary", { class: "btn" }, t("editor.save")),
 		h("div", { class: "ed-menu-list" },
 			button(t("editor.save.bin"), () => saveFile("bin")),
@@ -976,6 +979,10 @@ async function connect() {
 		if (!bluetoothSupported()) throw new TransportError("no_bluetooth");
 		stream = await BluetoothStream.request();
 		bluetooth = true;
+	} else if (S.connection === "ble") {
+		if (!bleSupported()) throw new TransportError("no_bluetooth");
+		stream = await BleStream.request();
+		bluetooth = true;
 	} else {
 		if (!serialSupported()) throw new TransportError("no_serial");
 		const known = await knownRadioPort([RFOUNDRY_USB, ...CABLES]);
@@ -995,9 +1002,17 @@ async function connect() {
 		stream = known?.stream || await SerialStream.open(port);
 	}
 	const tr = new CpsSerial(stream, { cable, bluetooth });
+	const tc0 = performance.now();
 	try {
 		const { radio, probe } = await tr.identify(S.radios);
+		const connectMs = Math.round(performance.now() - tc0);
 		diag.note("radio found", { radio: radio.id, board: probe.board, git: probe.git, features: probe.features });
+		if (tr.stream?.isBleAdapter) {
+			const feats = String(probe.features || "").split(",");
+			console.info("[BLE] connected", { ms: connectMs, board: probe.board, git: probe.git, fast: !!tr.fast, compact: !!tr.compact,
+				staging: tr.fast?.stageMax || 0, flash: tr.flash,
+				features: ["CPS_FAST", "IDDB_COMPACT", "SPLASH_COLOR", "DEBUGLINK", "HOSTLINK"].filter((f) => feats.includes(f)) });
+		}
 		// dbKnown: the radio's ID database is the model's (read or written since the model was loaded)
 		S.conn = { transport: tr, radio: sizedRadio(tr), probe, image: null, uid: null, cable, bluetooth, dbKnown: false };
 		return S.conn;
@@ -1020,10 +1035,18 @@ function radioError(e) {
 	if (e instanceof TransportError) {
 		const p = { ...e.params };
 		if (typeof p.addr === "number") p.addr = `0x${p.addr.toString(16).toUpperCase()}`;
+		// identify() throws no_answer_bluetooth for every Bluetooth stream; show the BLE adapter wording
+		if (e.code === "no_answer_bluetooth" && S.connection === "ble") return t("editor.radio_err.no_answer_ble");
 		return t(`editor.radio_err.${e.code}`, p);
 	}
-	if (e instanceof FastError && e.status === "no answer") return t(S.connection === "bluetooth" ? "editor.radio_err.no_answer_bluetooth" : "editor.radio_err.no_answer");
+	if (e instanceof FastError && e.status === "no answer") {
+		return t(S.connection === "ble" ? "editor.radio_err.no_answer_ble"
+			: S.connection === "bluetooth" ? "editor.radio_err.no_answer_bluetooth" : "editor.radio_err.no_answer");
+	}
 	if (e?.name === "NotFoundError" && !/disconnect/i.test(e.message || "")) return null;	// the user closed the port chooser
+	if (S.connection === "ble" && ["NetworkError", "InvalidStateError"].includes(e?.name)) {
+		return `${t("editor.ble.lost")} (${e.message})`;
+	}
 	if (S.connection === "bluetooth" && ["NetworkError", "InvalidStateError"].includes(e?.name)) {
 		return `${t("editor.bluetooth.lost")} (${e.message})`;
 	}
@@ -1228,13 +1251,21 @@ async function readRadio() {
 			// the ID database can be megabytes: its header first, and a long read of it offered, not made. Then one read
 			// (one progress bar) of the codeplug and, when wanted, the database
 			const cached = !!c.image && c.dbKnown;
+			const headT0 = performance.now();
 			const head = await c.transport.readIddbHeader();
+			const headMs = Math.round(performance.now() - headT0);
 			const db = dbHeader(head.bytes);
 			const dbBytes = c.transport.iddbBytes(head);
-			const rate = c.rate || (c.bluetooth ? 1000 : c.cable ? 9000 : 30000);
+			const bleLink = !!(c.transport.stream && c.transport.stream.isBleAdapter);
+			// BLE adapter: c.rate counts uncompressed block bytes over a compressed fast read, which overstates the
+			// ID database's speed; cap the estimate and always offer the choice while the database is not yet read
+			// in this session (skipped once, the next Read asks again)
+			const rate = bleLink ? Math.min(c.rate || 10000, 10240) : (c.rate || (c.bluetooth ? 1000 : c.cable ? 9000 : 30000));
 			const seconds = cached ? 0 : Math.ceil(dbBytes / rate);
-			const readDb = dbBytes > 0 && (seconds < IDDB_ASK || await askIddb(c, db, dbBytes, seconds));
+			let readDb = false;
+			if (dbBytes > 0) readDb = cached || (bleLink ? await askIddb(c, db, dbBytes, seconds) : seconds < IDDB_ASK || await askIddb(c, db, dbBytes, seconds));
 			const t0 = performance.now(), moved = c.transport.moved;
+			if (bleLink) console.info("[BLE] read start", { fast: !!c.transport.fast, iddb: readDb, dbBytes, seconds, cached, headMs });
 			// the header just read serves as the cache for its own block on a first read
 			const img = await withProgress(t("editor.reading", { radio: c.radio.name }), (bar, signal) =>
 				c.transport.read({ iddb: readDb, signal, cache: c.image || head, progress: (n, total) => bar.set(n, total) }));
@@ -1243,7 +1274,12 @@ async function readRadio() {
 			// few blocks is mostly round trips: too few to tell
 			const took = c.transport.moved - moved;
 			if (!c.image && took >= 65536) c.rate = took / Math.max(0.25, (performance.now() - t0) / 1000);
-			diag.note("read done", { bytes: img.bytes.length, iddb: readDb, dbBytes, seconds });
+			const rms = Math.round(performance.now() - t0);
+			diag.note("read done", { bytes: img.bytes.length, moved: took, ms: rms, kbps: took && rms ? +(took / 1024 / (rms / 1000)).toFixed(2) : 0, iddb: readDb, dbBytes, seconds });
+			if (bleLink) {
+				console.info("[BLE] read done", { ms: rms, headMs, moved: took, kbps: took && rms ? +(took / 1024 / (rms / 1000)).toFixed(2) : 0,
+					fast: !!c.transport.fast, iddb: readDb, iddbBytes: readDb ? dbBytes : 0, dbBytes, bytes: img.bytes.length });
+			}
 			c.image = img.clone();
 			c.imageRestricted = restricted;
 			if (db && !readDb) {
@@ -1433,7 +1469,10 @@ function keepPref(v) {
 function writeChosen(c, { want }, iddb, prepared, editBase) {
 	return exclusive(async () => {
 		let step = "write codeplug";
+		const wt0 = performance.now();
+		const isBle = !!(c.transport.stream && c.transport.stream.isBleAdapter);
 		try {
+			if (isBle) console.info("[BLE] write start", { fast: !!c.transport.fast, iddb: !!iddb });
 			const res = await withProgress(t("editor.writing", { radio: c.radio.name }), async (bar, signal) => {
 				// the CPS rewrites the whole codeplug with a database; the fast protocol checks every block's CRC itself
 				const r = await c.transport.write(want, iddb && !c.transport.fast ? null : c.image, { iddb, signal, progress: (n, total) => bar.set(n, total, t("editor.progress.write")) });
@@ -1443,7 +1482,9 @@ function writeChosen(c, { want }, iddb, prepared, editBase) {
 				await c.transport.finish();
 				return r;
 			});
-			diag.note("write done", { bytes: res.bytes, sectors: res.sectors });
+			const wms = Math.round(performance.now() - wt0);
+			diag.note("write done", { bytes: res.bytes, sectors: res.sectors, ms: wms });
+			if (isBle) console.info("[BLE] write done", { ms: wms, bytes: res.bytes, sectors: res.sectors, fast: !!c.transport.fast, iddb: !!iddb });
 			c.image = want.clone();
 			if (iddb) c.dbKnown = true;
 			S.iddbChanged = false;

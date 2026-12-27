@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 lyra XE1POC
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import test from "node:test";
+
+const page = new URL("../codeplug/index.html", import.meta.url);
+const html = readFileSync(page, "utf8");
+const entry = new URL(html.match(/<script type="module" src="([^"]+\/js\/editor\/app\.js[^"]*)"/)[1], page);
+const load = (path) => import(new URL(path, entry));
+const { BleStream, BLE_ADAPTERS, BLE_CHUNK, bleSupported, bleVersion, probeBle } = await load("../codeplug/ble.js");
+const { CpsSerial } = await load("../codeplug/transport.js");
+const { FakeCpsRadio } = await load("../codeplug/fakecps.js");
+const { empty, encode, decode, newChannel } = await load("../codeplug/model.js");
+const { radios } = JSON.parse(readFileSync(new URL("../data/radios.json", import.meta.url), "utf8"));
+
+function fakeBleDevice({ name = "DX32-PM1AT（BLE）", writeWithoutResponse = true, onStart = null, onWrite = null } = {}) {
+	const adapter = BLE_ADAPTERS.find((a) => a.prefixes.some((prefix) => name.startsWith(prefix)));
+	assert.ok(adapter, `test adapter for ${name}`);
+	const writes = [], queries = [], listeners = new Map(), rxListeners = new Set();
+	const tx = {
+		properties: { write: !writeWithoutResponse, writeWithoutResponse },
+		async writeValueWithoutResponse(bytes) {
+			const copy = Uint8Array.from(bytes);
+			writes.push(copy);
+			await onWrite?.(copy);
+		},
+		async writeValueWithResponse(bytes) {
+			const copy = Uint8Array.from(bytes);
+			writes.push(copy);
+			await onWrite?.(copy);
+		},
+	};
+	const rx = {
+		properties: { notify: true },
+		starts: 0,
+		async startNotifications() {
+			this.starts++;
+			await onStart?.(rx);
+			return this;
+		},
+		addEventListener(type, fn) { if (type === "characteristicvaluechanged") rxListeners.add(fn); },
+		removeEventListener(type, fn) { if (type === "characteristicvaluechanged") rxListeners.delete(fn); },
+		emit(bytes) {
+			// A browser may deliver a DataView with an offset into a larger ArrayBuffer.
+			const storage = new Uint8Array(bytes.length + 5).fill(0xA7);
+			storage.set(bytes, 2);
+			const value = new DataView(storage.buffer, 2, bytes.length);
+			for (const fn of [...rxListeners]) fn({ target: { value } });
+		},
+	};
+	const service = {
+		async getCharacteristic(uuid) {
+			queries.push(uuid);
+			if (uuid === adapter.write) return tx;
+			if (uuid === adapter.notify) return rx;
+			throw new DOMException("missing characteristic", "NotFoundError");
+		},
+	};
+	const server = {
+		async getPrimaryService(uuid) {
+			queries.push(uuid);
+			if (uuid !== adapter.service) throw new DOMException("missing service", "NotFoundError");
+			return service;
+		},
+	};
+	const gatt = {
+		connected: false,
+		disconnects: 0,
+		async connect() { this.connected = true; return server; },
+		disconnect() {
+			this.disconnects++;
+			if (!this.connected) return;
+			this.connected = false;
+			for (const fn of [...(listeners.get("gattserverdisconnected") || [])]) fn();
+		},
+	};
+	return {
+		name, gatt, rx, tx, writes, queries,
+		addEventListener(type, fn) {
+			if (!listeners.has(type)) listeners.set(type, new Set());
+			listeners.get(type).add(fn);
+		},
+		removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+	};
+}
+
+function area9Reply({ git = "abc12345", radioType = 6, structVersion = 3 } = {}) {
+	const d = new Uint8Array(46);
+	d[0] = structVersion;
+	d[4] = radioType;
+	d.set(new TextEncoder().encode(git), 8);
+	d.set(new TextEncoder().encode("20261227120000"), 24);
+	d[40] = 24;
+	d[44] = 0xFF;
+	d[45] = 0xFF;
+	return d;
+}
+
+test("BleStream.request filters transparent adapter names, opens FFE0/FFE1/FFE2 and drains the DX32 banner", async () => {
+	const origNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+	const origSecure = Object.getOwnPropertyDescriptor(globalThis, "isSecureContext");
+	const device = fakeBleDevice({
+		onStart: (rx) => { setTimeout(() => rx.emit([0x2D]), 5); },
+	});
+	let asked = null;
+	try {
+		Object.defineProperty(globalThis, "isSecureContext", { configurable: true, value: true });
+		Object.defineProperty(globalThis, "navigator", { configurable: true, value: { bluetooth: {
+			async requestDevice(options) { asked = options; return device; },
+		} } });
+		assert.equal(bleSupported(), true);
+		const stream = await BleStream.request({ settleMs: 30, writeGap: 0 });
+		assert.equal(stream.transport, "bluetooth");
+		assert.equal(stream.isBleAdapter, true);
+		assert.equal(stream.bleChunk, BLE_CHUNK);
+		assert.equal(stream.bleX2Max, 232);
+		assert.equal(stream.chunk, 240);
+		assert.equal(stream.adapter.key, "dx32");
+		assert.deepEqual(asked.filters, BLE_ADAPTERS.flatMap((a) => a.prefixes.map((namePrefix) => ({ namePrefix }))));
+		for (const uuid of ["0000ffe0-0000-1000-8000-00805f9b34fb", "0000ff00-0000-1000-8000-00805f9b34fb", "0000bf98-0000-1000-8000-00805f9b34fb"]) {
+			assert.ok(asked.optionalServices.includes(uuid), uuid);
+		}
+		assert.equal(device.rx.starts, 1);
+		// The connect banner and the radio's 0x2D answer were drained after settleMs.
+		assert.equal(stream.buf.length, 0);
+		assert.equal(stream.received, 0);
+		assert.equal(stream.first.length, 0);
+		// Writes are one whole frame per ATT write (<=240 B), serialized, then notifications arrive with offset views.
+		await stream.write(Uint8Array.from({ length: 250 }, (_, i) => i));
+		assert.deepEqual(device.writes.map((w) => w.length), [240, 10]);
+		assert.equal(stream.writeMethod, "withoutResponse");
+		device.rx.emit([1, 2, 3, 4]);
+		assert.deepEqual(Array.from(stream.buf), [1, 2, 3, 4]);
+		assert.deepEqual(Array.from(stream.take(2)), [1, 2]);
+		assert.deepEqual(Array.from(stream.take(2)), [3, 4]);
+		await stream.close();
+		assert.equal(stream.closed, true);
+		assert.equal(device.gatt.connected, false);
+	} finally {
+		if (origNavigator) Object.defineProperty(globalThis, "navigator", origNavigator); else delete globalThis.navigator;
+		if (origSecure) Object.defineProperty(globalThis, "isSecureContext", origSecure); else delete globalThis.isSecureContext;
+	}
+});
+
+test("BleStream maps BF_Writer to FF00/FF02/FF01 and reports missing services as NotSupportedError", async () => {
+	const device = fakeBleDevice({ name: "BF_Writer_ECD5" });
+	const stream = await BleStream.open(device, { writeGap: 0 });
+	assert.equal(stream.adapter.key, "bf_writer");
+	assert.equal(stream.settleMs, 0);
+	assert.ok(device.queries.includes("0000ff00-0000-1000-8000-00805f9b34fb"));
+	assert.ok(device.queries.includes("0000ff02-0000-1000-8000-00805f9b34fb"));
+	assert.ok(device.queries.includes("0000ff01-0000-1000-8000-00805f9b34fb"));
+	await stream.close();
+
+	const missing = fakeBleDevice({ name: "BH7JAG-DM32(BLE)" });
+	missing.gatt.connect = async () => ({
+		async getPrimaryService() { throw new DOMException("missing service", "NotFoundError"); },
+	});
+	await assert.rejects(BleStream.open(missing), { name: "NotSupportedError" });
+	assert.ok(missing.gatt.disconnects > 0);
+});
+
+test("probeBle retries a refused area 9, prefers DebugLink features, then the cached cable features", async () => {
+	const origLocal = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+	const store = new Map([["dm32:features:abc12345", "FM,IDDB_COMPACT,CPS_FAST"]]);
+	try {
+		Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+			getItem: (k) => store.get(k) ?? null,
+			setItem: (k, v) => store.set(k, String(v)),
+		} });
+		let reads = 0, clear = 0;
+		const link = {
+			timeout: 20000,
+			s: { clear() { clear++; } },
+			async cpsRead(area, addr, len) {
+				assert.deepEqual([area, addr, len], [9, 0, 46]);
+				reads++;
+				return reads === 1 ? null : area9Reply();
+			},
+			async version() { throw new Error("DebugLink VERSION unavailable"); },
+			async chip() { return { uid: "chip" }; },
+		};
+		const p = await probeBle(link);
+		assert.equal(reads, 2);
+		assert.ok(clear >= 1);
+		assert.equal(link.timeout, 20000);
+		assert.equal(p.board, "DM-32UV");
+		assert.equal(p.git, "abc12345");
+		assert.equal(p.features, "FM,IDDB_COMPACT,CPS_FAST");
+		assert.deepEqual(p.chip, { uid: "chip" });
+
+		const debug = {
+			timeout: 3000,
+			s: { clear() {} },
+			async cpsRead() { return area9Reply(); },
+			async version() { return { features: "FM,CPS_FAST,SPLASH_COLOR" }; },
+			async chip() { return null; },
+		};
+		const v = await bleVersion(debug);
+		assert.equal(v.features, "FM,CPS_FAST,SPLASH_COLOR");
+		assert.equal(debug.timeout, 3000);
+
+		store.delete("dm32:features:abc12345");
+		const fallback = await bleVersion({
+			timeout: 3000,
+			s: { clear() {} },
+			async cpsRead() { return area9Reply(); },
+			async version() { return {}; },
+		});
+		assert.ok(fallback.features.split(",").includes("IDDB_COMPACT"));
+		assert.ok(fallback.features.split(",").includes("CPS_FAST"));
+
+		const unknown = await probeBle({
+			timeout: 3000,
+			s: { clear() {} },
+			async cpsRead() { return area9Reply({ radioType: 99 }); },
+			async version() { return {}; },
+		});
+		assert.equal(unknown, null);
+	} finally {
+		if (origLocal) Object.defineProperty(globalThis, "localStorage", origLocal); else delete globalThis.localStorage;
+	}
+});
+
+test("DM-32UV BLE codeplug read, changed-sector write, verify and reload use CPS chunks 384 and X 2 frames <=232", async (t) => {
+	const model = empty();
+	model.channels.push(newChannel({ number: 1, name: "Simplex", rxHz: 146520000, txHz: 146520000 }));
+	const radio = new FakeCpsRadio({
+		board: "DM-32UV", base: 0x700000, end: 0xF00000, image: encode(model).bytes, radioInfo: true,
+		features: "FM,DMR,SPLASH_COLOR,SIG_TONES",
+	});
+	let input = new Uint8Array(0);
+	let device;
+	const onWrite = async (bytes) => {
+		const merged = new Uint8Array(input.length + bytes.length);
+		merged.set(input);
+		merged.set(bytes, input.length);
+		input = merged;
+		for (;;) {
+			let length = Infinity;
+			if (input[0] === 0xA5 && input.length >= 6) length = 8 + input[4] + (input[5] << 8);
+			else if (input[0] === 0x52) length = 8;
+			else if (input[0] === 0x43) length = 2;
+			else if (input[0] === 0x58 && input.length >= 2) {
+				if (input[1] === 1) length = 5;
+				else if (input[1] === 3) length = 2;
+				else if (input[1] === 2 && input.length >= 8) length = 8 + (input[6] << 8) + input[7];
+			}
+			if (input.length < length) break;
+			const reply = radio.answer(input.subarray(0, length));
+			input = input.slice(length);
+			for (let offset = 0; offset < reply.length; offset += 17) device.rx.emit(reply.subarray(offset, offset + 17));
+		}
+	};
+	device = fakeBleDevice({
+		name: "DX32-PM1AT（BLE）",
+		onStart: (rx) => { setTimeout(() => rx.emit([0x2D]), 5); },
+		onWrite,
+	});
+	const stream = await BleStream.open(device, { settleMs: 30, writeGap: 0 });
+	const transport = new CpsSerial(stream, { bluetooth: true });
+	t.after(() => transport.close());
+	const { radio: found } = await transport.identify(radios);
+	assert.equal(found.id, "dm32");
+	assert.equal(transport.id, "cps-bluetooth");
+	assert.equal(transport.chunk, 384);
+	assert.equal(transport.fast, null);
+	assert.equal(transport.probe.board, "DM-32UV");
+	const before = await transport.read({ iddb: false });
+	assert.equal(decode(before).channels[0].name, "Simplex");
+
+	const modified = decode(before);
+	modified.channels[0].name = "BLE DX32";
+	modified.channels.push(newChannel({ number: 2, name: "Second", rxHz: 438500000, txHz: 438500000 }));
+	const want = encode(modified);
+	const written = await transport.write(want, before);
+	await transport.verify(want, written.plan);
+	await transport.finish();
+	const after = await transport.read({ iddb: false });
+	assert.deepEqual(decode(after).channels.map((c) => [c.number, c.name]), [[1, "BLE DX32"], [2, "Second"]]);
+	assert.ok(radio.commits > 0);
+	assert.equal(radio.reloads, 1);
+	assert.ok(device.writes.length > 0);
+	assert.ok(device.writes.every((w) => w.length <= 240), "each GATT write is at most 240 bytes");
+	assert.ok(radio.writes.length > 0);
+	assert.ok(radio.writes.every(([, len]) => len <= 232), "each X 2 frame carries at most 232 data bytes");
+});
+
+// Repo-only metadata checks; the packaged sync stage validates the editor modules without the site shell.
+const statePath = new URL("../data/cps-release.json", import.meta.url);
+if (existsSync(statePath)) {
+	test("BLE overlay is recorded and both editor pages and the service worker carry it", async () => {
+		const state = JSON.parse(readFileSync(statePath, "utf8"));
+		assert.ok(state.overlays.includes("ble-adapter"));
+		const digest = state.editor_digest.split(":")[1];
+		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.radio_err.no_answer_ble"];
+		for (const path of ["codeplug/index.html", "en/codeplug/index.html"]) {
+			const text = readFileSync(new URL("../" + path, import.meta.url), "utf8");
+			assert.match(text, new RegExp(`static/cps/${digest}/js/editor/app\\.js\\?v=${digest.slice(0, 10)}`));
+			const catalog = JSON.parse(text.match(/<script type="application\/json" id="i18n">(.*?)<\/script>/s)[1]);
+			for (const key of keys) assert.equal(typeof catalog[key], "string", `${path} ${key}`);
+		}
+		const app = readFileSync(new URL(`../static/cps/${digest}/js/editor/app.js`, import.meta.url), "utf8");
+		const transport = readFileSync(new URL(`../static/cps/${digest}/js/codeplug/transport.js`, import.meta.url), "utf8");
+		assert.match(app, /import \{ BleStream, bleSupported \} from "\.\.\/codeplug\/ble\.js";/);
+		assert.match(app, /value: "ble"/);
+		assert.match(app, /stream = await BleStream\.request\(\);/);
+		assert.match(transport, /probeBle\(this\.link\)/);
+		assert.match(transport, /stream\.isBleAdapter \? \(stream\.bleChunk \|\| 384\)/);
+
+		const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+		const entries = JSON.parse(worker.match(/const PRECACHE = (\[.*?\]);/s)[1]);
+		assert.ok(entries.includes(`static/cps/${digest}/js/codeplug/ble.js`));
+		const ble = readFileSync(new URL("../static/js/codeplug/ble.js", import.meta.url));
+		const hash = (await import("node:crypto")).createHash("sha256").update(ble).digest("hex").slice(0, 10);
+		assert.ok(entries.includes(`static/js/codeplug/ble.js?v=${hash}`));
+	});
+}

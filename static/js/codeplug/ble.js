@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 lyra XE1POC
+// BLE UART transparent adapters for the codeplug editor: DX32-PM1AT (FFE0/FFE1/FFE2, also renamed to a
+// BH7JAG-DM32... name) and BF_Writer (FF00/FF02/FF01). The stream has the same interface as BluetoothStream and
+// SerialStream, and adds the BLE-specific area 9 version read with DebugLink/cache feature fallback.
+//
+// Both adapters are transparent bridges, not DM36's framed ET25 host service. Their GATT writes carry the radio's
+// UART bytes and notifications return the radio's replies. The radio stalls an X 2 frame on a mid-frame gap, so the
+// link sends one whole X 2 frame per <= 240-byte GATT write (bleX2Max 232 + 8 header bytes).
+
+const MAX_BUFFER = 65536;
+const MAX_WRITE_QUEUE = 16384;
+const BANNER_QUIET_MS = 120;
+const OPERATION_TIMEOUT = 10000;
+const WRITE_GAP_MS = 2;
+
+// CPS fallback read chunk (the fast protocol uses 4 KiB blocks and never asks for this many raw CPS bytes)
+export const BLE_CHUNK = 384;
+
+export const BLE_ADAPTERS = Object.freeze([
+	Object.freeze({
+		key: "bf_writer",
+		name: "BF_Writer",
+		prefixes: ["BF_Writer"],
+		service: "0000ff00-0000-1000-8000-00805f9b34fb",
+		write: "0000ff02-0000-1000-8000-00805f9b34fb",
+		notify: "0000ff01-0000-1000-8000-00805f9b34fb",
+		// This advertised vendor service is not a GATT service; it is only listed as an optional service.
+		optional: ["0000bf98-0000-1000-8000-00805f9b34fb"],
+		x2Max: 232,
+		settleMs: 0,
+	}),
+	Object.freeze({
+		key: "dx32",
+		name: "DX32-PM1AT",
+		// Default name DX32-PM1AT（BLE）; a module renamed with AT+NAMB may start with BH7JAG-DM32.
+		prefixes: ["DX32", "BH7JAG-DM32"],
+		service: "0000ffe0-0000-1000-8000-00805f9b34fb",
+		write: "0000ffe1-0000-1000-8000-00805f9b34fb",
+		notify: "0000ffe2-0000-1000-8000-00805f9b34fb",
+		optional: [],
+		x2Max: 232,
+		// As GATT connects the module prints IM_CONN:<ID> to the radio's UART. The radio answers 0x2D once; wait it
+		// out after subscribing, then keep dropping data until the line has been quiet for 120 ms.
+		settleMs: 180,
+	}),
+]);
+
+// Known DM32 builds, used only when neither DebugLink VERSION nor a cached cable session reports features.
+const FEATURES_DM32 = [
+	"P25", "P25_TRUNK", "P25_DES", "P25_ADP", "NXDN", "DPMR", "NXDN_SCRAMBLER",
+	"YSF", "M17", "DSTAR", "FM", "SUBTONE", "DMR", "DMR_PRIVACY", "DMR_TALKER_ALIAS",
+	"DMR_GPS", "GPS", "SATELLITE_TLE", "APRS", "APRS_AFSK", "APRS_DMR", "APRS_RX", "APRS_IGATE",
+	"DMR_DATA_CORE", "DMR_SMS", "DMR_ARS", "DMR_LRRP", "DMR_SIGNALING", "DMR_ROAMING",
+	"DMR_TRUNK", "DMR_TRUNK_TX", "HOTSPOT", "DMR_IP_GATEWAY", "DMR_UDP_COMPRESS",
+	"NET_TCP", "NET_PPP", "NET_KISS", "MDNS", "TFTP", "TFTP_IDDB", "IDDB_COMPACT",
+	"VFO", "VFO_FM", "VFO_DMR", "AM_RX", "BCAST_FM", "UI_SETTINGS", "CHANNEL_LIST", "CRASH_LOG", "SCAN",
+	"MONITOR_SCAN", "AUTO_DIGITAL", "CW", "BEEP", "FM_TX_TONES", "DTMF", "VOX",
+	"BATTERY_SAVE", "CPS_FAST", "SPLASH_COLOR", "DEBUGLINK", "HOSTLINK",
+].join(",");
+
+// radioType values reported by area 9. Only measured types are listed: guessing would parse/write with the wrong map.
+export const BLE_RADIO_PROFILES = Object.freeze({
+	6: Object.freeze({ board: "DM-32UV", features: FEATURES_DM32 }),
+});
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const hex = (bytes) => Array.from(bytes || [], (b) => b.toString(16).padStart(2, "0")).join(" ");
+const log = (what, data) => console.info(`[BLE] ${what}`, ...(data === undefined ? [] : [data]));
+
+export const bleSupported = () => typeof navigator !== "undefined" &&
+	typeof navigator.bluetooth?.requestDevice === "function" && globalThis.isSecureContext !== false;
+
+const disconnected = () => new DOMException("The Bluetooth radio disconnected. Connect again to start a new session.", "NetworkError");
+
+const adapterFor = (name) => {
+	const n = String(name || "");
+	return BLE_ADAPTERS.find((adapter) => adapter.prefixes.some((prefix) => n.startsWith(prefix))) || null;
+};
+
+async function chooseDevice() {
+	if (typeof navigator === "undefined" || typeof navigator.bluetooth?.requestDevice !== "function") {
+		throw new DOMException("This browser does not provide Web Bluetooth.", "NotSupportedError");
+	}
+	const optionalServices = [];
+	const filters = [];
+	for (const adapter of BLE_ADAPTERS) {
+		for (const uuid of [adapter.service, ...adapter.optional]) {
+			if (uuid && !optionalServices.includes(uuid)) optionalServices.push(uuid);
+		}
+		for (const prefix of adapter.prefixes) filters.push({ namePrefix: prefix });
+	}
+	return navigator.bluetooth.requestDevice({ filters, optionalServices });
+}
+
+export class BleStream {
+	constructor(device, adapter, { operationTimeout = OPERATION_TIMEOUT, writeGap = WRITE_GAP_MS,
+		settleMs = adapter.settleMs } = {}) {
+		this.device = device;
+		this.adapter = adapter;
+		this.transport = "bluetooth";
+		this.isBleAdapter = true;
+		this.bleChunk = BLE_CHUNK;
+		this.bleX2Max = adapter.x2Max;
+		this.baud = 57600;
+		this.buf = new Uint8Array(0);
+		this.first = new Uint8Array(0);
+		this.received = 0;
+		this.lineErrors = 0;
+		this.closed = false;
+		this.lost = false;
+		this.fault = null;
+		this.operationTimeout = operationTimeout;
+		this.writeGap = writeGap;
+		this.chunk = 240;
+		this.settleMs = settleMs;
+		this.queued = 0;
+		this.notifyMax = 0;
+		this.notifyCount = 0;
+		this.writeMethod = null;
+		this.writing = Promise.resolve();
+		this.waiters = new Set();
+		this.onDisconnect = () => this.fail(disconnected());
+		this.onData = (event) => {
+			if (this.closed || this.lost) return;
+			const value = event.target.value;
+			const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+			if (bytes.length > this.notifyMax) this.notifyMax = bytes.length;
+			this.notifyCount++;
+			if (!this.received) log("first notification", { name: this.device?.name, len: bytes.length, hex: hex(bytes.subarray(0, 16)) });
+			if (this.buf.length + bytes.length > MAX_BUFFER) {
+				this.fail(new DOMException("Bluetooth receive buffer overflow. Connect again.", "NetworkError"));
+				return;
+			}
+			const next = new Uint8Array(this.buf.length + bytes.length);
+			next.set(this.buf);
+			next.set(bytes, this.buf.length);
+			this.buf = next;
+			this.received += bytes.length;
+			if (this.first.length < 16) {
+				const first = new Uint8Array(Math.min(16, this.first.length + bytes.length));
+				first.set(this.first);
+				first.set(bytes.subarray(0, first.length - this.first.length), this.first.length);
+				this.first = first;
+			}
+		};
+		device.addEventListener?.("gattserverdisconnected", this.onDisconnect);
+	}
+
+	// One chooser on the click that asked for it, filtered to the registered adapter name prefixes.
+	static async request(options = {}) {
+		if (!bleSupported()) throw new DOMException("This browser does not provide Web Bluetooth.", "NotSupportedError");
+		const device = await chooseDevice();
+		log("device chosen", { name: device?.name, id: device?.id });
+		return BleStream.open(device, options);
+	}
+
+	// Connection setup is retried on transient GATT failures (a module just reset, or another client letting go).
+	static async open(device, options = {}) {
+		const name = String(device?.name || "");
+		const adapter = adapterFor(name);
+		if (!adapter) {
+			try { device?.gatt?.disconnect?.(); } catch { /* not connected */ }
+			throw new DOMException(`Unsupported BLE adapter: ${name || "(no name)"}. Supported prefixes: ` +
+				BLE_ADAPTERS.flatMap((a) => a.prefixes).join(", ") + ".", "NotSupportedError");
+		}
+		let lastError = null;
+		for (let attempt = 1; attempt <= 3; attempt++) {
+			let stream = null;
+			try {
+				log("opening", { attempt, name, adapter: adapter.name });
+				stream = new BleStream(device, adapter, options);
+				const server = await stream.operation(device.gatt.connect());
+				log("gatt connected");
+				const service = await stream.operation(server.getPrimaryService(adapter.service));
+				stream.tx = await stream.operation(service.getCharacteristic(adapter.write));
+				stream.rx = await stream.operation(service.getCharacteristic(adapter.notify));
+				const rxOk = stream.rx.properties?.notify || stream.rx.properties?.indicate;
+				const txOk = stream.tx.properties?.writeWithoutResponse || stream.tx.properties?.write;
+				if (!rxOk || !txOk) {
+					throw new DOMException("The selected device has no compatible transparent data service.", "NotSupportedError");
+				}
+				stream.rx.addEventListener("characteristicvaluechanged", stream.onData);
+				await stream.operation(stream.rx.startNotifications());
+				log("notifications on", { settleMs: stream.settleMs });
+				if (stream.settleMs) {
+					// Drop the module's connect banner and the radio's 0x2D answer, then wait until the line is quiet.
+					const t0 = Date.now();
+					let lastData = t0 - BANNER_QUIET_MS;
+					for (;;) {
+						await stream.operation(sleep(40));
+						if (stream.closed || stream.lost) throw stream.fault || disconnected();
+						if (stream.buf.length) {
+							stream.clear();
+							lastData = Date.now();
+						}
+						const now = Date.now();
+						if (now - t0 >= stream.settleMs && now - lastData >= BANNER_QUIET_MS) break;
+						if (now - t0 >= stream.settleMs + 800) break;
+					}
+					stream.clear();
+					stream.first = new Uint8Array(0);
+					stream.received = 0;
+					stream.notifyMax = 0;
+					stream.notifyCount = 0;
+				}
+				log("stream ready", { name, adapter: adapter.name, chunk: stream.chunk,
+					bleChunk: stream.bleChunk, x2Max: stream.bleX2Max });
+				return stream;
+			} catch (error) {
+				// Only requestDevice() uses NotFoundError for a cancelled chooser; a missing service/characteristic
+				// must stay a descriptive NotSupportedError instead of looking like a cancelled connection.
+				const failure = error?.name === "NotFoundError"
+					? new DOMException("The selected device does not expose the expected transparent data service.", "NotSupportedError")
+					: error;
+				lastError = failure;
+				log("open failed", { attempt, name: failure?.name, message: failure?.message });
+				if (stream) { try { await stream.close(); } catch { /* already gone */ } }
+				if (failure?.name !== "NetworkError" || attempt >= 3) throw failure;
+				await sleep(350 * attempt);
+			}
+		}
+		throw lastError;
+	}
+
+	check() {
+		if (this.closed || this.lost || !this.device.gatt?.connected) throw this.fault || disconnected();
+	}
+
+	operation(promise, ms = this.operationTimeout) {
+		const pending = Promise.resolve(promise);
+		pending.catch(() => {});
+		let timer, cancel;
+		const stopped = new Promise((_, reject) => {
+			cancel = reject;
+			this.waiters.add(cancel);
+			timer = setTimeout(() => {
+				const error = new DOMException("Bluetooth operation timed out. Connect again.", "NetworkError");
+				this.fail(error);
+				reject(error);
+			}, ms);
+		});
+		return Promise.race([pending, stopped]).finally(() => {
+			clearTimeout(timer);
+			this.waiters.delete(cancel);
+		});
+	}
+
+	fail(error) {
+		if (this.closed || this.lost) return;
+		log("link failed", { name: error?.name, message: error?.message });
+		this.lost = true;
+		this.fault = error;
+		this.clear();
+		for (const reject of this.waiters) reject(error);
+		this.detach();
+		try { this.device.gatt?.disconnect?.(); } catch { /* gone */ }
+	}
+
+	detach() {
+		this.device.removeEventListener?.("gattserverdisconnected", this.onDisconnect);
+		this.rx?.removeEventListener?.("characteristicvaluechanged", this.onData);
+	}
+
+	clear() { this.buf = new Uint8Array(0); }
+
+	take(count) {
+		const data = this.buf.slice(0, count);
+		this.buf = this.buf.slice(count);
+		return data;
+	}
+
+	write(value) {
+		try { this.check(); } catch (error) { return Promise.reject(error); }
+		const bytes = Uint8Array.from(value);
+		if (!bytes.length) return Promise.resolve();
+		if (this.queued + bytes.length > MAX_WRITE_QUEUE) {
+			const error = new DOMException("Bluetooth write queue overflow. Connect again.", "NetworkError");
+			this.fail(error);
+			return Promise.reject(error);
+		}
+		this.queued += bytes.length;
+		const method = this.tx.properties?.writeWithoutResponse && this.tx.writeValueWithoutResponse
+			? "withoutResponse" : "withResponse";
+		const sending = this.writing.then(async () => {
+			for (let offset = 0; offset < bytes.length; offset += this.chunk) {
+				this.check();
+				const piece = bytes.subarray(offset, offset + this.chunk);
+				const send = method === "withoutResponse"
+					? this.tx.writeValueWithoutResponse(piece) : this.tx.writeValueWithResponse(piece);
+				await this.operation(send);
+				if (!this.loggedWrite) {
+					this.loggedWrite = true;
+					this.writeMethod = method;
+					log("first write", { len: bytes.length, piece: piece.length, method, hex: hex(piece.subarray(0, 16)) });
+				}
+				if (this.writeGap) await this.operation(sleep(this.writeGap));
+			}
+			this.check();
+		}).catch((error) => {
+			log("write failed", { name: error?.name, message: error?.message, queued: this.queued });
+			this.fail(error);
+			throw error;
+		}).finally(() => { this.queued -= bytes.length; });
+		this.writing = sending.catch(() => {});
+		return sending;
+	}
+
+	async close() {
+		if (this.closed) return;
+		this.closed = true;
+		this.clear();
+		const error = disconnected();
+		for (const reject of this.waiters) reject(error);
+		this.detach();
+		try { this.device.gatt?.disconnect?.(); } catch { /* gone */ }
+	}
+}
+
+// area 9 (0x52 frame, 46 bytes): structVersion / radioType / git / built / flashId / features.
+// The dialog can also answer with a stale 0x2D right after connecting: link.cpsRead returns null (refused) for it,
+// so wait 120 ms and ask once more for the real area 9 answer.
+export async function bleVersion(link) {
+	let b;
+	try {
+		b = await link.cpsRead(9, 0, 46, 3);
+		if (b === null) {
+			await sleep(120);
+			link.s?.clear?.();
+			b = await link.cpsRead(9, 0, 46, 3);
+		}
+	} catch (e) {
+		const s = link.s || {};
+		const first = Array.from(s.first || []).map((x) => x.toString(16).padStart(2, "0")).join(" ");
+		console.warn("[BLE] area9 read failed:", e?.message || String(e), "| received=" + (s.received ?? "?"), "| first=[" + first + "]");
+		throw e;
+	}
+	if (!b || b.length < 40) {
+		const s = link.s || {};
+		const first = Array.from(s.first || []).map((x) => x.toString(16).padStart(2, "0")).join(" ");
+		console.warn("[BLE] area9 short reply:", b ? b.length + " B" : b, "| received=" + (s.received ?? "?"), "| first=[" + first + "]");
+		throw new Error("BLE: area 9 read failed");
+	}
+	const u32 = (o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+	const txt = (o, n) => {
+		const f = b.subarray(o, o + n);
+		const end = f.indexOf(0) < 0 ? n : f.indexOf(0);
+		return String.fromCharCode(...f.subarray(0, end));
+	};
+	const area9 = {
+		structVersion: u32(0),
+		radioType: u32(4),
+		git: txt(8, 16),
+		built: txt(24, 16),
+		flashId: b.length >= 44 ? u32(40) : null,
+		features: b.length >= 46 ? (b[44] | (b[45] << 8)) : null,
+	};
+	if (!(area9.structVersion >= 1 && area9.structVersion <= 15) || !area9.git) {
+		throw new Error("BLE: area 9 structure invalid (structVersion=" + area9.structVersion + " git=" + JSON.stringify(area9.git) + ")");
+	}
+	const prof = BLE_RADIO_PROFILES[area9.radioType];
+	if (!prof) {
+		throw new Error("BLE: unsupported radio type in area 9 (radioType=" + area9.radioType +
+			", git=" + area9.git + "). Register its board and features in BLE_RADIO_PROFILES and retry.");
+	}
+	// Features: prefer the radio's own DebugLink VERSION answer (most accurate for its firmware). If the BLE adapter
+	// or firmware does not answer it, fall back to the features learned from a cable session for the same git, then
+	// the built-in table. Cap the wait at 2 s so the connection does not stall for the full link timeout.
+	let features = null;
+	try {
+		const prevTimeout = link.timeout;
+		try {
+			link.timeout = 2000;
+			const kv = await link.version();
+			if (kv && typeof kv.features === "string" && kv.features) features = kv.features;
+		} finally {
+			link.timeout = prevTimeout;
+		}
+	} catch { /* fall back to cache/built-in table */ }
+	if (!features) {
+		features = prof.features;
+		try {
+			const cached = localStorage.getItem("dm32:features:" + area9.git);
+			if (cached) features = cached;
+		} catch { /* private mode or non-browser context */ }
+	}
+	console.info("[BLE] area9 ok", { radioType: area9.radioType, git: area9.git, built: area9.built, features: features.slice(0, 64) });
+	return { board: prof.board, git: area9.git, codec: "", features, display: "", version: {}, area9 };
+}
+
+// Same shape as link.js probe(), using the BLE area 9 version read instead of DebugLink VERSION.
+export async function probeBle(link) {
+	try {
+		const v = await bleVersion(link);
+		let chip = null;
+		try { chip = await link.chip(); } catch { /* older firmware */ }
+		return { board: v.board, git: v.git, codec: v.codec, features: v.features || "", display: v.display, version: v, chip };
+	} catch (e) {
+		link.probeError = e;
+		return null;
+	}
+}

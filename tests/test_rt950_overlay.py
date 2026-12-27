@@ -27,6 +27,10 @@ class Rt950OverlayTest(unittest.TestCase):
             stage = Path(directory)
             shutil.copytree(ROOT / "static/cps" / digest / "js", stage / "static/js")
             self.assertEqual(overlays.apply(stage), digest)
+            # BLE adapter changes sit inside RFKV's continuation branches, so undo it first.
+            if "import { BleStream, bleSupported }" in (stage / "static/js/editor/app.js").read_text():
+                subprocess.run(["git", "apply", "--reverse", "-C1", "-"], cwd=stage, check=True,
+                               input=overlays.overlay_bytes(stage, overlays.BLE_PATCH))
             subprocess.run(["git", "apply", "--reverse", "-C1", str(ROOT / "generator/advanced950.patch")], cwd=stage, check=True)
             # RFKV changes the same transport methods. Undo it first, then
             # rebuild both overlays in publication order and compare all bytes.
