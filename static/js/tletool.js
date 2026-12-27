@@ -7,7 +7,7 @@ import {
 } from "./satellite-tle.js";
 import { pushSatelliteBundle } from "./satellite-radio.js?v=a572bd79a1";
 import {
-	Link, SerialStream, RFOUNDRY_USB, browserErrorKey, probe, serialApi, serialSupported,
+	Link, LinkError, SerialStream, RFOUNDRY_USB, browserErrorKey, probe, serialApi, serialSupported,
 } from "./flasher/link.js";
 import { BleStream, bleSupported, probeBle } from "./codeplug/ble.js?v=ca2b80ffc7";
 import { page } from "./i18n.js";
@@ -242,6 +242,8 @@ function bleErrorKey(error) {
 	if (error?.name === "NetworkError" || error?.name === "InvalidStateError") return "tools.satellite.status.ble_lost";
 	// requestDevice(): the chooser was cancelled or the computer has no usable Bluetooth adapter.
 	if (error?.name === "NotFoundError") return "tools.satellite.status.ble_no_device";
+	// Link.request(): the radio stayed silent ("no answer to command 0x26"); its LinkError has no name of its own.
+	if (error instanceof LinkError && /^no answer\b/.test(error.message)) return "tools.satellite.status.ble_no_answer";
 	return browserErrorKey(error);
 }
 
