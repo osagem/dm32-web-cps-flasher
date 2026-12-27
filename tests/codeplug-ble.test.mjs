@@ -371,11 +371,14 @@ test("a BLE radio without DebugLink identifies over CPS without probing FastLink
 	assert.deepEqual(commands, [CMD.VERSION, CMD.INFO_CHIP]);
 	assert.ok(!commands.includes(CMD.STORAGE), "STORAGE INFO was not probed without a debug link");
 	assert.ok(!commands.includes(0x1C), "FastLink INFO was not probed without a debug link");
-	// who() identifies again but reuses the probe's INFO_CHIP result instead of another (20 s timeout) query.
+	// who() identifies again (one fresh area 9 read) but neither VERSION nor INFO_CHIP is asked again: the debug link
+	// stayed silent on this connection already, so both would only time out at their 2 s cap again.
 	const startedWho = Date.now();
 	assert.equal(await transport.who(radios), null);
 	assert.ok(Date.now() - startedWho < 500);
-	assert.deepEqual(commands, [CMD.VERSION, CMD.INFO_CHIP, CMD.VERSION, CMD.INFO_CHIP]);
+	assert.deepEqual(commands, [CMD.VERSION, CMD.INFO_CHIP]);
+	assert.equal(area9Reads, 2);
+	assert.equal(transport.probe.debugLink, false);
 });
 
 test("DM-32UV BLE codeplug read, changed-sector write, verify and reload use CPS chunks 384 and X 2 frames <=232", async (t) => {

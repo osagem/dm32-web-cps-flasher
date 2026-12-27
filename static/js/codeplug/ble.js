@@ -368,7 +368,9 @@ export async function bleVersion(link) {
 	// VERSION answered earlier), then the built-in table. Cap the wait at 2 s so the connection does not stall for
 	// the full link timeout.
 	let features = null, linkVersion = null;
-	try {
+	// probeBle found that this link's radio has no debug link (VERSION and INFO_CHIP both unanswered): don't spend the
+	// capped 2 s again on every later identify of the same connection, which would happen three times in one write
+	if (link.bleDebugLink !== false) try {
 		const prevTimeout = link.timeout;
 		try {
 			if (Number.isFinite(prevTimeout)) link.timeout = Math.min(prevTimeout, DEBUGLINK_TIMEOUT);
@@ -404,7 +406,8 @@ export async function probeBle(link) {
 		const v = await bleVersion(link);
 		let chip = null;
 		// INFO_CHIP is optional (older firmware): keep a silent radio from stalling the connect for the full timeout.
-		try {
+		// Like VERSION in bleVersion, skip it once this connection's radio is known to have no debug link.
+		if (link.bleDebugLink !== false) try {
 			const prevTimeout = link.timeout;
 			try {
 				if (Number.isFinite(prevTimeout)) link.timeout = Math.min(prevTimeout, DEBUGLINK_TIMEOUT);
@@ -420,6 +423,8 @@ export async function probeBle(link) {
 		// debugLink: the radio answered a DebugLink command (VERSION or INFO_CHIP), so FastLink and STORAGE INFO can
 		// answer too; a radio with neither does not speak the debug link and those probes would only time out.
 		const debugLink = Object.keys(debugVersion).length > 0 || !!chip;
+		// The BLE adapter is wired to one radio, so its debug link support cannot change before the stream is reopened.
+		link.bleDebugLink = debugLink;
 		return { board: v.board, git: v.git, codec: debugVersion.codec || v.codec || "", features: v.features || "",
 			display: debugVersion.display || v.display || "", version, chip, debugLink, flash: flashBytes(v.area9?.flashId ?? null) };
 	} catch (e) {
