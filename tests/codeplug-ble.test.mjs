@@ -336,9 +336,14 @@ test("a BLE radio without DebugLink identifies over CPS without probing FastLink
 	assert.equal(transport.probe.debugLink, false);
 	assert.equal(transport.fast, null, "FastLink is a debug link protocol and was not probed");
 	assert.equal(transport.flash, 0x1000000, "the area 9 flash size is still used");
-	assert.ok(commands.includes(CMD.VERSION) && commands.includes(CMD.INFO_CHIP));
+	assert.deepEqual(commands, [CMD.VERSION, CMD.INFO_CHIP]);
 	assert.ok(!commands.includes(CMD.STORAGE), "STORAGE INFO was not probed without a debug link");
 	assert.ok(!commands.includes(0x1C), "FastLink INFO was not probed without a debug link");
+	// who() identifies again but reuses the probe's INFO_CHIP result instead of another (20 s timeout) query.
+	const startedWho = Date.now();
+	assert.equal(await transport.who(radios), null);
+	assert.ok(Date.now() - startedWho < 500);
+	assert.deepEqual(commands, [CMD.VERSION, CMD.INFO_CHIP, CMD.VERSION, CMD.INFO_CHIP]);
 });
 
 test("DM-32UV BLE codeplug read, changed-sector write, verify and reload use CPS chunks 384 and X 2 frames <=232", async (t) => {
@@ -489,6 +494,7 @@ if (existsSync(statePath)) {
 		assert.match(transport, /stream\.isBleAdapter \? \(stream\.bleChunk \|\| 384\)/);
 		assert.match(transport, /p\.debugLink === false/);
 		assert.match(transport, /Math\.min\(prevTimeout, 4000\)/);
+		assert.match(transport, /if \(this\.stream\?\.isBleAdapter\) return this\.probe\.chip\?\.uid \?\? null;/);
 
 		const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 		const entries = JSON.parse(worker.match(/const PRECACHE = (\[.*?\]);/s)[1]);

@@ -237,6 +237,9 @@ export class CpsSerial {
 	async who(radios) {
 		await this.identify(radios);
 		if (this.probe.version?.programming_locked === "1") return null;
+		// probeBle already read INFO_CHIP (within its short cap) during identify: reuse it instead of a second debug
+		// link round trip, which would wait out the 20 s Bluetooth timeout on firmware without INFO_CHIP.
+		if (this.stream?.isBleAdapter) return this.probe.chip?.uid ?? null;
 		try {
 			return (await this.link.chip())?.uid ?? null;
 		} catch {

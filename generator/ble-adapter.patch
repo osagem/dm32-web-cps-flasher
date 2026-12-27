@@ -68,7 +68,17 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  		return { radio, probe: p };
  	}
  
-@@ -260,8 +268,14 @@ export class CpsSerial {
+@@ -229,6 +237,9 @@ export class CpsSerial {
+ 	async who(radios) {
+ 		await this.identify(radios);
+ 		if (this.probe.version?.programming_locked === "1") return null;
++		// probeBle already read INFO_CHIP (within its short cap) during identify: reuse it instead of a second debug
++		// link round trip, which would wait out the 20 s Bluetooth timeout on firmware without INFO_CHIP.
++		if (this.stream?.isBleAdapter) return this.probe.chip?.uid ?? null;
+ 		try {
+ 			return (await this.link.chip())?.uid ?? null;
+ 		} catch {
+@@ -260,8 +271,14 @@ export class CpsSerial {
  		const img = await this.fastOr(() => this.fastRead({ iddb, progress, signal, cache }), () => this.cpsRead({ iddb, progress, signal }));
  		const offset = kvTail(img.bytes);
  		if (offset) {
@@ -85,7 +95,7 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  			if (decodeArea(img.bytes).state !== "valid") throw new Error("Damaged RFKV continuation");
  		}
  		return img;
-@@ -359,10 +373,16 @@ export class CpsSerial {
+@@ -359,10 +376,16 @@ export class CpsSerial {
  	// radio doesn't say. A foreign region (another firmware's data still there) makes the radio refuse every write
  	async storage() {
  		if (this.rt950) return { region: "ours", pending: false };
