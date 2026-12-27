@@ -1,7 +1,7 @@
 diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
 --- a/static/js/codeplug/transport.js
 +++ b/static/js/codeplug/transport.js
-@@ -18,6 +18,7 @@
+@@ -18,6 +18,7 @@ import { KV_ADDR, kvTail, kvUpload, kvSector, kvEnd, decodeArea } from "./kv.js"
  import { readHeader, extent, AREA1, AREA1_SIZE, AREA2 } from "./iddb.js";
  import { GENERAL, BOOT_TEXT } from "./records.js";
  import { Link, probe, whyNoAnswer } from "../flasher/link.js";
@@ -9,7 +9,7 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  import { crc32, sleep } from "../flasher/bytes.js";
  import { encodeBlock } from "../flasher/lz4.js";
  import { FastLink, FastError, BLOCK, REASON } from "./fastlink.js";
-@@ -136,7 +137,7 @@
+@@ -136,7 +137,7 @@ export class CpsSerial {
  		this.bluetooth = bluetooth;
  		// ET25 replies use small notifications. Bound legacy replies below the radio's decoded-stream queue.
  		this.link = new Link(stream, { timeout: bluetooth ? 20000 : cable ? 8000 : 2000 });
@@ -18,16 +18,23 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  		this.radio = null;
  		this.base = 0;
  		this.fast = null;	// the fast protocol's INFO, when the radio speaks it
-@@ -150,7 +151,7 @@
+@@ -150,9 +151,13 @@ export class CpsSerial {
  	// that aren't the debug link (another firmware). A radio without a settings region (a memory chip too small for its
  	// board's flash map) stores no codeplug and refuses every write: it is no_storage, before anything is read
  	async identify(radios) {
 -		const p = await probe(this.link);
 +		const p = this.stream?.isBleAdapter ? await probeBle(this.link) : await probe(this.link);
  		if (!p) {
- 			if (this.bluetooth) throw new TransportError("no_answer_bluetooth");
+-			if (this.bluetooth) throw new TransportError("no_answer_bluetooth");
++			if (this.bluetooth) {
++				if (this.stream?.isBleAdapter)
++					note("BLE probe failed", { error: String(this.link.probeError?.message || this.link.probeError || "no answer") });
++				throw new TransportError("no_answer_bluetooth");
++			}
  			const why = { ...(await whyNoAnswer(this.link)), cable: this.cable };
-@@ -161,7 +162,7 @@
+ 			note("no answer", why);
+ 			throw new TransportError(why.kind === "openfw" ? "openfw" : why.kind === "other" ? "not_rfoundry"
+@@ -161,11 +166,14 @@ export class CpsSerial {
  		if (p.version?.programming_locked === "1" && p.version?.cps_read_pin !== "1") throw new TransportError("programming_locked");
  		const radio = (p.board === "RT950" && String(p.features || "").split(",").includes("RT950_CPS") ? RT950_RADIO : null) || radios.find((r) => r.codeplug?.names?.some((n) => n.toLowerCase() === String(p.board || "").toLowerCase()));
  		if (!radio) throw new TransportError("unknown_radio", { board: p.board || "?" });
@@ -36,7 +43,32 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  		this.radio = radio;
  		this.base = radio.codeplug.base;
  		this.probe = p;
-@@ -260,8 +261,14 @@
+ 		const features = String(p.features || "").split(",");
++		// BLE area 9 can answer without a DebugLink VERSION reply (firmware without the debug link): FastLink and
++		// STORAGE INFO are debug link commands, so skip them instead of waiting out the Bluetooth link timeout.
++		const bleNoDebug = !!this.stream?.isBleAdapter && p.debugLink === false;
+ 		if (radio.id === "rt950" && features.includes("RT950_CPS")) {
+ 			this.rt950 ??= new Rt950Protocol(this.link, features.includes("RT950_ADV_RX"), features.includes("RT950_ADV_TX"));
+ 			await this.rt950.info();
+@@ -181,7 +189,7 @@ export class CpsSerial {
+ 			this.fl = null;
+ 			return { radio, probe: p };
+ 		}
+-		if (features.includes("CPS_FAST") && !this.noFast) {
++		if (features.includes("CPS_FAST") && !this.noFast && !bleNoDebug) {
+ 			const fl = new FastLink(this.link);
+ 			const info = await fl.info().catch(() => null);
+ 			if (info?.writable !== undefined && info.block === BLOCK) {
+@@ -191,7 +199,7 @@ export class CpsSerial {
+ 		}
+ 		this.flash = await this.link.flashSize();
+ 		note("transport", { fast: !!this.fast, compact: this.compact, staging: this.fast?.stageMax || 0, flash: this.flash });
+-		if ((await this.storage())?.region === "nomap") throw new TransportError("no_storage", { flash: this.flash });
++		if (!bleNoDebug && (await this.storage())?.region === "nomap") throw new TransportError("no_storage", { flash: this.flash });
+ 		return { radio, probe: p };
+ 	}
+ 
+@@ -260,8 +268,14 @@ export class CpsSerial {
  		const img = await this.fastOr(() => this.fastRead({ iddb, progress, signal, cache }), () => this.cpsRead({ iddb, progress, signal }));
  		const offset = kvTail(img.bytes);
  		if (offset) {
@@ -53,10 +85,27 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  			if (decodeArea(img.bytes).state !== "valid") throw new Error("Damaged RFKV continuation");
  		}
  		return img;
+@@ -359,10 +373,16 @@ export class CpsSerial {
+ 	// radio doesn't say. A foreign region (another firmware's data still there) makes the radio refuse every write
+ 	async storage() {
+ 		if (this.rt950) return { region: "ours", pending: false };
++		// STORAGE INFO is optional debug link firmware; over a BLE adapter don't wait out the 20 s Bluetooth timeout.
++		const ble = !!this.stream?.isBleAdapter;
++		const prevTimeout = this.link.timeout;
++		if (ble && Number.isFinite(prevTimeout)) this.link.timeout = Math.min(prevTimeout, 4000);
+ 		try {
+ 			return await this.link.storageInfo();
+ 		} catch {
+ 			return null;
++		} finally {
++			if (ble) this.link.timeout = prevTimeout;
+ 		}
+ 	}
+ 
 diff --git a/static/js/editor/app.js b/static/js/editor/app.js
 --- a/static/js/editor/app.js
 +++ b/static/js/editor/app.js
-@@ -13,6 +13,7 @@
+@@ -13,6 +13,7 @@ import { cloneFile, readClone, readPrefs, applyPrefs } from "./dm32clone.js";
  import { equal } from "../flasher/bytes.js";
  import { SerialStream, serialSupported, serialApi, RFOUNDRY_USB, browserErrorKey, knownRadioPort } from "../flasher/link.js";
  import { BluetoothStream, bluetoothSupported } from "../codeplug/bluetooth.js";
@@ -64,7 +113,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  import { CodeplugImage, IDDB_HEADER, EDITOR_REGIONS } from "../codeplug/image.js";
  import { decode, encode, empty, remove, validate, newChannel, newContact, numberAll, assignNumbers } from "../codeplug/model.js";
  import { LIMITS, decodeGeneral } from "../codeplug/records.js";
-@@ -184,9 +185,11 @@
+@@ -184,9 +185,11 @@ function renderToolbar(errors) {
  			S.connection = value;
  			refresh();
  			if (value === "bluetooth") say(t(bluetoothSupported() ? "editor.bluetooth.help" : "editor.radio_err.no_bluetooth"), "info");
@@ -77,7 +126,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  	const save = h("details", { class: "ed-menu" }, h("summary", { class: "btn" }, t("editor.save")),
  		h("div", { class: "ed-menu-list" },
  			button(t("editor.save.bin"), () => saveFile("bin")),
-@@ -976,6 +979,10 @@
+@@ -976,6 +979,10 @@ async function connect() {
  		if (!bluetoothSupported()) throw new TransportError("no_bluetooth");
  		stream = await BluetoothStream.request();
  		bluetooth = true;
@@ -88,7 +137,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  	} else {
  		if (!serialSupported()) throw new TransportError("no_serial");
  		const known = await knownRadioPort([RFOUNDRY_USB, ...CABLES]);
-@@ -995,9 +1002,17 @@
+@@ -995,9 +1002,17 @@ async function connect() {
  		stream = known?.stream || await SerialStream.open(port);
  	}
  	const tr = new CpsSerial(stream, { cable, bluetooth });
@@ -106,7 +155,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  		// dbKnown: the radio's ID database is the model's (read or written since the model was loaded)
  		S.conn = { transport: tr, radio: sizedRadio(tr), probe, image: null, uid: null, cable, bluetooth, dbKnown: false };
  		return S.conn;
-@@ -1020,10 +1035,18 @@
+@@ -1020,10 +1035,18 @@ function radioError(e) {
  	if (e instanceof TransportError) {
  		const p = { ...e.params };
  		if (typeof p.addr === "number") p.addr = `0x${p.addr.toString(16).toUpperCase()}`;
@@ -126,7 +175,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  	if (S.connection === "bluetooth" && ["NetworkError", "InvalidStateError"].includes(e?.name)) {
  		return `${t("editor.bluetooth.lost")} (${e.message})`;
  	}
-@@ -1228,13 +1251,21 @@
+@@ -1228,13 +1251,21 @@ async function readRadio() {
  			// the ID database can be megabytes: its header first, and a long read of it offered, not made. Then one read
  			// (one progress bar) of the codeplug and, when wanted, the database
  			const cached = !!c.image && c.dbKnown;
@@ -150,7 +199,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  			// the header just read serves as the cache for its own block on a first read
  			const img = await withProgress(t("editor.reading", { radio: c.radio.name }), (bar, signal) =>
  				c.transport.read({ iddb: readDb, signal, cache: c.image || head, progress: (n, total) => bar.set(n, total) }));
-@@ -1243,7 +1274,12 @@
+@@ -1243,7 +1274,12 @@ async function readRadio() {
  			// few blocks is mostly round trips: too few to tell
  			const took = c.transport.moved - moved;
  			if (!c.image && took >= 65536) c.rate = took / Math.max(0.25, (performance.now() - t0) / 1000);
@@ -164,7 +213,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  			c.image = img.clone();
  			c.imageRestricted = restricted;
  			if (db && !readDb) {
-@@ -1306,7 +1342,7 @@
+@@ -1306,7 +1342,7 @@ async function offerUpdate(c) {
  	const gains = UPDATE_GAINS.filter((f) => String(rel.features || "").split(",").includes(f) && !has.includes(f));
  	diag.note("update offered", { running: v.release || v.git, release: rel.version, gains });
  	const body = [h("p", {}, t("editor.update.text", { radio: c.radio.name, version: rel.version, running }))];
@@ -173,7 +222,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  	if (gains.length) body.push(h("p", {}, t("editor.update.gains")), h("ul", {}, ...gains.map((f) => h("li", {}, t(`editor.update.gain.${f}`)))));
  	dialog(t("editor.update.title"), body, t("editor.update.go"), async (close) => {
  		// the flasher's tab needs the port: this one lets go of it (opened first, in the click, so no popup blocker stops it)
-@@ -1433,7 +1469,10 @@
+@@ -1433,7 +1469,10 @@ function keepPref(v) {
  function writeChosen(c, { want }, iddb, prepared, editBase) {
  	return exclusive(async () => {
  		let step = "write codeplug";
@@ -184,7 +233,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  			const res = await withProgress(t("editor.writing", { radio: c.radio.name }), async (bar, signal) => {
  				// the CPS rewrites the whole codeplug with a database; the fast protocol checks every block's CRC itself
  				const r = await c.transport.write(want, iddb && !c.transport.fast ? null : c.image, { iddb, signal, progress: (n, total) => bar.set(n, total, t("editor.progress.write")) });
-@@ -1443,7 +1482,9 @@
+@@ -1443,7 +1482,9 @@ function writeChosen(c, { want }, iddb, prepared, editBase) {
  				await c.transport.finish();
  				return r;
  			});

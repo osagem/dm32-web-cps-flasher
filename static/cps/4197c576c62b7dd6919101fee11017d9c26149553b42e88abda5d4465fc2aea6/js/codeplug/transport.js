@@ -153,7 +153,11 @@ export class CpsSerial {
 	async identify(radios) {
 		const p = this.stream?.isBleAdapter ? await probeBle(this.link) : await probe(this.link);
 		if (!p) {
-			if (this.bluetooth) throw new TransportError("no_answer_bluetooth");
+			if (this.bluetooth) {
+				if (this.stream?.isBleAdapter)
+					note("BLE probe failed", { error: String(this.link.probeError?.message || this.link.probeError || "no answer") });
+				throw new TransportError("no_answer_bluetooth");
+			}
 			const why = { ...(await whyNoAnswer(this.link)), cable: this.cable };
 			note("no answer", why);
 			throw new TransportError(why.kind === "openfw" ? "openfw" : why.kind === "other" ? "not_rfoundry"
@@ -167,6 +171,9 @@ export class CpsSerial {
 		this.base = radio.codeplug.base;
 		this.probe = p;
 		const features = String(p.features || "").split(",");
+		// BLE area 9 can answer without a DebugLink VERSION reply (firmware without the debug link): FastLink and
+		// STORAGE INFO are debug link commands, so skip them instead of waiting out the Bluetooth link timeout.
+		const bleNoDebug = !!this.stream?.isBleAdapter && p.debugLink === false;
 		if (radio.id === "rt950" && features.includes("RT950_CPS")) {
 			this.rt950 ??= new Rt950Protocol(this.link, features.includes("RT950_ADV_RX"), features.includes("RT950_ADV_TX"));
 			await this.rt950.info();
@@ -182,7 +189,7 @@ export class CpsSerial {
 			this.fl = null;
 			return { radio, probe: p };
 		}
-		if (features.includes("CPS_FAST") && !this.noFast) {
+		if (features.includes("CPS_FAST") && !this.noFast && !bleNoDebug) {
 			const fl = new FastLink(this.link);
 			const info = await fl.info().catch(() => null);
 			if (info?.writable !== undefined && info.block === BLOCK) {
@@ -192,7 +199,7 @@ export class CpsSerial {
 		}
 		this.flash = await this.link.flashSize();
 		note("transport", { fast: !!this.fast, compact: this.compact, staging: this.fast?.stageMax || 0, flash: this.flash });
-		if ((await this.storage())?.region === "nomap") throw new TransportError("no_storage", { flash: this.flash });
+		if (!bleNoDebug && (await this.storage())?.region === "nomap") throw new TransportError("no_storage", { flash: this.flash });
 		return { radio, probe: p };
 	}
 
@@ -366,10 +373,16 @@ export class CpsSerial {
 	// radio doesn't say. A foreign region (another firmware's data still there) makes the radio refuse every write
 	async storage() {
 		if (this.rt950) return { region: "ours", pending: false };
+		// STORAGE INFO is optional debug link firmware; over a BLE adapter don't wait out the 20 s Bluetooth timeout.
+		const ble = !!this.stream?.isBleAdapter;
+		const prevTimeout = this.link.timeout;
+		if (ble && Number.isFinite(prevTimeout)) this.link.timeout = Math.min(prevTimeout, 4000);
 		try {
 			return await this.link.storageInfo();
 		} catch {
 			return null;
+		} finally {
+			if (ble) this.link.timeout = prevTimeout;
 		}
 	}
 

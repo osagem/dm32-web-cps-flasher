@@ -15,6 +15,11 @@ const MAX_WRITE_QUEUE = 16384;
 const BANNER_QUIET_MS = 120;
 const OPERATION_TIMEOUT = 10000;
 const WRITE_GAP_MS = 2;
+// Transparent adapters answer an area 9 CPS read in about 55 ms (DX32) to 180 ms (BF_Writer): 3 s is ample, and keeps a
+// silent radio (wrong device, radio off) from waiting out the 20 s Bluetooth link timeout on every retry.
+const AREA9_TIMEOUT = 3000;
+// DebugLink VERSION and INFO_CHIP are optional over a BLE adapter: cap them so a firmware without them still connects.
+const DEBUGLINK_TIMEOUT = 2000;
 
 // CPS fallback read chunk (the fast protocol uses 4 KiB blocks and never asks for this many raw CPS bytes)
 export const BLE_CHUNK = 384;
@@ -325,6 +330,8 @@ export class BleStream {
 // so wait 120 ms and ask once more for the real area 9 answer.
 export async function bleVersion(link) {
 	let b;
+	const prevTimeout = link.timeout;
+	if (Number.isFinite(prevTimeout)) link.timeout = Math.min(prevTimeout, AREA9_TIMEOUT);
 	try {
 		b = await link.cpsRead(9, 0, 46, 3);
 		if (b === null) {
@@ -337,6 +344,8 @@ export async function bleVersion(link) {
 		const first = Array.from(s.first || []).map((x) => x.toString(16).padStart(2, "0")).join(" ");
 		console.warn("[BLE] area9 read failed:", e?.message || String(e), "| received=" + (s.received ?? "?"), "| first=[" + first + "]");
 		throw e;
+	} finally {
+		link.timeout = prevTimeout;
 	}
 	if (!b || b.length < 40) {
 		const s = link.s || {};
@@ -362,7 +371,7 @@ export async function bleVersion(link) {
 	try {
 		const prevTimeout = link.timeout;
 		try {
-			link.timeout = 2000;
+			if (Number.isFinite(prevTimeout)) link.timeout = Math.min(prevTimeout, DEBUGLINK_TIMEOUT);
 			const kv = await link.version();
 			linkVersion = kv || null;
 			if (kv && typeof kv.features === "string" && kv.features) features = kv.features;
@@ -394,7 +403,7 @@ export async function probeBle(link) {
 		try {
 			const prevTimeout = link.timeout;
 			try {
-				link.timeout = 2000;
+				if (Number.isFinite(prevTimeout)) link.timeout = Math.min(prevTimeout, DEBUGLINK_TIMEOUT);
 				chip = await link.chip();
 			} finally {
 				link.timeout = prevTimeout;
@@ -404,7 +413,8 @@ export async function probeBle(link) {
 		// flat as link.js probe() does, with the radio info's git as the fallback when DebugLink didn't answer.
 		const debugVersion = v.version || {};
 		const version = { ...debugVersion, git: debugVersion.git || v.git };
-		return { board: v.board, git: v.git, codec: v.codec, features: v.features || "", display: v.display, version, chip };
+		return { board: v.board, git: v.git, codec: debugVersion.codec || v.codec || "", features: v.features || "",
+			display: debugVersion.display || v.display || "", version, chip, debugLink: Object.keys(debugVersion).length > 0 };
 	} catch (e) {
 		link.probeError = e;
 		return null;

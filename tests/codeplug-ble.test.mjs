@@ -13,6 +13,7 @@ const { CpsSerial } = await load("../codeplug/transport.js");
 const { FakeCpsRadio } = await load("../codeplug/fakecps.js");
 const { empty, encode, decode, newChannel } = await load("../codeplug/model.js");
 const { encodeArea, kvTail, KV_ADDR } = await load("../codeplug/kv.js");
+const { parseFrames, CMD } = await load("../flasher/link.js");
 const { radios } = JSON.parse(readFileSync(new URL("../data/radios.json", import.meta.url), "utf8"));
 
 function fakeBleDevice({ name = "DX32-PM1AT（BLE）", writeWithoutResponse = true, onStart = null, onWrite = null } = {}) {
@@ -191,11 +192,13 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 			setItem: (k, v) => store.set(k, String(v)),
 		} });
 		let reads = 0, clear = 0;
+		const seenTimeouts = [];
 		const link = {
 			timeout: 20000,
 			s: { clear() { clear++; } },
 			async cpsRead(area, addr, len) {
 				assert.deepEqual([area, addr, len], [9, 0, 46]);
+				seenTimeouts.push(link.timeout);
 				reads++;
 				return reads === 1 ? null : area9Reply();
 			},
@@ -205,11 +208,14 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 		const p = await probeBle(link);
 		assert.equal(reads, 2);
 		assert.ok(clear >= 1);
+		// Area 9 is bounded on both attempts: a silent radio must not wait out the 20 s Bluetooth timeout per try.
+		assert.deepEqual(seenTimeouts, [3000, 3000]);
 		assert.equal(link.timeout, 20000);
 		assert.equal(p.board, "DM-32UV");
 		assert.equal(p.git, "abc12345");
 		assert.equal(p.features, "FM,IDDB_COMPACT,CPS_FAST");
 		assert.equal(p.version.git, "abc12345", "without DebugLink the radio info's git is still available");
+		assert.equal(p.debugLink, false);
 		assert.deepEqual(p.chip, { uid: "chip" });
 
 		// The DebugLink VERSION fields (locked state, CPS read PIN, release) stay flat in probe.version, as on cable.
@@ -219,10 +225,12 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 			async cpsRead() { return area9Reply(); },
 			async version() {
 				return { features: "FM,CPS_FAST,SPLASH_COLOR", programming_locked: "1", cps_read_pin: "1",
-					release: "v2026.12.25", git_time: "1790000000", git: "abc12345" };
+					release: "v2026.12.25", git_time: "1790000000", git: "abc12345", codec: "present" };
 			},
 			async chip() { throw new Error("locked radio refuses INFO_CHIP"); },
 		});
+		assert.equal(locked.debugLink, true);
+		assert.equal(locked.codec, "present");
 		assert.equal(locked.version.programming_locked, "1");
 		assert.equal(locked.version.cps_read_pin, "1");
 		assert.equal(locked.version.release, "v2026.12.25");
@@ -274,6 +282,63 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 	} finally {
 		if (origLocal) Object.defineProperty(globalThis, "localStorage", origLocal); else delete globalThis.localStorage;
 	}
+});
+
+test("a BLE radio without DebugLink identifies over CPS without probing FastLink or STORAGE", async (t) => {
+	const model = empty();
+	model.channels.push(newChannel({ number: 1, name: "Simplex", rxHz: 146520000, txHz: 146520000 }));
+	const radio = new FakeCpsRadio({
+		board: "DM-32UV", base: 0x700000, end: 0xF00000, image: encode(model).bytes, radioInfo: true,
+	});
+	const answer = radio.answer.bind(radio), commands = [];
+	radio.answer = (req) => {
+		if (req[0] !== 0xA5) return answer(req);
+		commands.push(parseFrames(req)[0]?.cmd);
+		return new Uint8Array(0);	// no debug link: VERSION and INFO_CHIP stay unanswered
+	};
+	let input = new Uint8Array(0);
+	let device;
+	const onWrite = async (bytes) => {
+		const merged = new Uint8Array(input.length + bytes.length);
+		merged.set(input);
+		merged.set(bytes, input.length);
+		input = merged;
+		for (;;) {
+			let length = Infinity;
+			if (input[0] === 0xA5 && input.length >= 6) length = 8 + input[4] + (input[5] << 8);
+			else if (input[0] === 0x52) length = 8;
+			else if (input[0] === 0x43) length = 2;
+			else if (input[0] === 0x58 && input.length >= 2) {
+				if (input[1] === 1) length = 5;
+				else if (input[1] === 3) length = 2;
+				else if (input[1] === 2 && input.length >= 8) length = 8 + (input[6] << 8) + input[7];
+			}
+			if (input.length < length) break;
+			const reply = radio.answer(input.subarray(0, length));
+			input = input.slice(length);
+			for (let offset = 0; offset < reply.length; offset += 17) device.rx.emit(reply.subarray(offset, offset + 17));
+		}
+	};
+	device = fakeBleDevice({
+		name: "DX32-PM1AT（BLE）",
+		onStart: (rx) => { setTimeout(() => rx.emit([0x2D]), 5); },
+		onWrite,
+	});
+	const stream = await BleStream.open(device, { settleMs: 30, writeGap: 0 });
+	const transport = new CpsSerial(stream, { bluetooth: true });
+	t.after(() => transport.close());
+	transport.link.timeout = 60;	// keep the optional DebugLink probes short in this test
+	const started = Date.now();
+	const { radio: found } = await transport.identify(radios);
+	assert.ok(Date.now() - started < 1000, "identify did not wait out the Bluetooth link timeout");
+	assert.equal(found.id, "dm32");
+	assert.equal(transport.probe.board, "DM-32UV");
+	assert.equal(transport.probe.debugLink, false);
+	assert.equal(transport.fast, null, "FastLink is a debug link protocol and was not probed");
+	assert.equal(transport.flash, 0x1000000, "the area 9 flash size is still used");
+	assert.ok(commands.includes(CMD.VERSION) && commands.includes(CMD.INFO_CHIP));
+	assert.ok(!commands.includes(CMD.STORAGE), "STORAGE INFO was not probed without a debug link");
+	assert.ok(!commands.includes(0x1C), "FastLink INFO was not probed without a debug link");
 });
 
 test("DM-32UV BLE codeplug read, changed-sector write, verify and reload use CPS chunks 384 and X 2 frames <=232", async (t) => {
@@ -422,11 +487,14 @@ if (existsSync(statePath)) {
 		assert.match(app, /S\.connection === "ble" \? "editor\.ble\.firmware"/);
 		assert.match(transport, /probeBle\(this\.link\)/);
 		assert.match(transport, /stream\.isBleAdapter \? \(stream\.bleChunk \|\| 384\)/);
+		assert.match(transport, /p\.debugLink === false/);
+		assert.match(transport, /Math\.min\(prevTimeout, 4000\)/);
 
 		const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 		const entries = JSON.parse(worker.match(/const PRECACHE = (\[.*?\]);/s)[1]);
 		assert.ok(entries.includes(`static/cps/${digest}/js/codeplug/ble.js`));
 		const ble = readFileSync(new URL("../static/js/codeplug/ble.js", import.meta.url));
+		assert.match(ble.toString(), /const AREA9_TIMEOUT = 3000;/);
 		const hash = (await import("node:crypto")).createHash("sha256").update(ble).digest("hex").slice(0, 10);
 		assert.ok(entries.includes(`static/js/codeplug/ble.js?v=${hash}`));
 	});
