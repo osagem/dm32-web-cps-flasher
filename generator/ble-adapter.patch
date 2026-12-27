@@ -1,10 +1,12 @@
 diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
 --- a/static/js/codeplug/transport.js
 +++ b/static/js/codeplug/transport.js
-@@ -18,6 +18,7 @@ import { KV_ADDR, kvTail, kvUpload, kvSector, kvEnd, decodeArea } from "./kv.js"
+@@ -17,7 +17,8 @@ import { CodeplugImage, EDITOR_REGIONS, IDDB_HEADER, CODEPLUG_SPAN } from "./ima
+ import { KV_ADDR, kvTail, kvUpload, kvSector, kvEnd, decodeArea } from "./kv.js";
  import { readHeader, extent, AREA1, AREA1_SIZE, AREA2 } from "./iddb.js";
  import { GENERAL, BOOT_TEXT } from "./records.js";
- import { Link, probe, whyNoAnswer } from "../flasher/link.js";
+-import { Link, probe, whyNoAnswer } from "../flasher/link.js";
++import { Link, LinkError, probe, whyNoAnswer } from "../flasher/link.js";
 +import { probeBle } from "./ble.js";
  import { crc32, sleep } from "../flasher/bytes.js";
  import { encodeBlock } from "../flasher/lz4.js";
@@ -103,27 +105,33 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  			if (decodeArea(img.bytes).state !== "valid") throw new Error("Damaged RFKV continuation");
  		}
  		return img;
-@@ -359,10 +381,19 @@ export class CpsSerial {
+@@ -359,10 +381,24 @@ export class CpsSerial {
  	// radio doesn't say. A foreign region (another firmware's data still there) makes the radio refuse every write
  	async storage() {
  		if (this.rt950) return { region: "ours", pending: false };
 +		// STORAGE INFO is a debug link command: a BLE radio whose probe found no debug link cannot answer it, so don't
-+		// wait out the cap below on every write (app.js ensureStorage() asks for the region before each write).
-+		if (this.stream?.isBleAdapter && this.probe?.debugLink === false) return null;
++		// wait out the cap below on every write (app.js ensureStorage() asks for the region before each write). The
++		// same holds once STORAGE INFO went unanswered on this connection: identify(), onLine() and ensureStorage()
++		// would each wait the 4 s cap again.
++		if (this.stream?.isBleAdapter && (this.probe?.debugLink === false || this.link.bleStorage === null)) return null;
 +		// STORAGE INFO is optional debug link firmware; over a BLE adapter don't wait out the 20 s Bluetooth timeout.
 +		const ble = !!this.stream?.isBleAdapter;
 +		const prevTimeout = this.link.timeout;
 +		if (ble && Number.isFinite(prevTimeout)) this.link.timeout = Math.min(prevTimeout, 4000);
  		try {
  			return await this.link.storageInfo();
- 		} catch {
+-		} catch {
++		} catch (e) {
++			// A radio that leaves STORAGE INFO unanswered won't answer it later in this connection either: remember
++			// that so the next check does not spend the cap again. A lost link is not remembered.
++			if (ble && e instanceof LinkError && /no answer/.test(e.message)) this.link.bleStorage = null;
  			return null;
 +		} finally {
 +			if (ble) this.link.timeout = prevTimeout;
  		}
  	}
  
-@@ -634,7 +665,16 @@ export class CpsSerial {
+@@ -634,7 +670,16 @@ export class CpsSerial {
  	// End the session: the radio reloads the codeplug (C 5) and shows the new channels without a restart
  	async finish() {
  		if (this.rt950) return this.rt950.finish();

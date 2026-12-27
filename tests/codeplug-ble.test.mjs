@@ -625,6 +625,40 @@ test("BLE without the fast protocol reads an RFKV continuation page but refuses 
 	}
 });
 
+test("storage() remembers a BLE radio that leaves STORAGE INFO unanswered instead of capping 4 s on every check", async () => {
+	const { LinkError } = await load("../flasher/link.js");
+	const transport = Object.create(CpsSerial.prototype);
+	transport.stream = { isBleAdapter: true };
+	transport.probe = { debugLink: true };
+	const seen = [];
+	transport.link = {
+		timeout: 20000,
+		async storageInfo() { seen.push(this.timeout); throw new LinkError("no answer to command 0x2e"); },
+	};
+	assert.equal(await transport.storage(), null);
+	assert.equal(await transport.storage(), null);
+	assert.deepEqual(seen, [4000], "identify/onLine/ensureStorage do not each wait out the 4 s cap");
+	assert.equal(transport.link.timeout, 20000, "timeout restored");
+
+	// A lost link is not a silent command: the next connection checks the storage region again.
+	const lost = { timeout: 20000, calls: 0, async storageInfo() { this.calls++; throw new DOMException("The Bluetooth radio disconnected.", "NetworkError"); } };
+	transport.link = lost;
+	assert.equal(await transport.storage(), null);
+	assert.equal(await transport.storage(), null);
+	assert.equal(lost.calls, 2);
+	assert.equal(lost.timeout, 20000);
+
+	// Non-BLE transports keep asking every time, with their own timeout.
+	const cable = Object.create(CpsSerial.prototype);
+	cable.stream = { isBleAdapter: false };
+	cable.probe = { debugLink: true };
+	cable.link = { timeout: 2000, calls: 0, async storageInfo() { this.calls++; throw new LinkError("no answer to command 0x2e"); } };
+	assert.equal(await cable.storage(), null);
+	assert.equal(await cable.storage(), null);
+	assert.equal(cable.link.calls, 2);
+	assert.equal(cable.link.timeout, 2000);
+});
+
 test("finish() caps the BLE C 5 reload wait at 4 s and restores the link timeout", async () => {
 	const seen = [];
 	const transport = Object.create(CpsSerial.prototype);
@@ -676,7 +710,8 @@ if (existsSync(statePath)) {
 		assert.match(transport, /Math\.min\(prevTimeout, 4000\)/);
 		assert.match(transport, /this\.flash = this\.stream\?\.isBleAdapter \? \(p\.flash \?\? null\) : await this\.link\.flashSize\(\);/);
 		assert.match(transport, /const cap = this\.stream\?\.isBleAdapter && Number\.isFinite\(prev\) && prev > 4000;/);
-		assert.match(transport, /if \(this\.stream\?\.isBleAdapter && this\.probe\?\.debugLink === false\) return null;/);
+		assert.match(transport, /if \(this\.stream\?\.isBleAdapter && \(this\.probe\?\.debugLink === false \|\| this\.link\.bleStorage === null\)\) return null;/);
+		assert.match(transport, /import \{ Link, LinkError, probe, whyNoAnswer \} from "\.\.\/flasher\/link\.js";/);
 		assert.match(transport, /if \(this\.stream\?\.isBleAdapter\) return this\.probe\.chip\?\.uid \?\? "ble";/);
 
 		const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
