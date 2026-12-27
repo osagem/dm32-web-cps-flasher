@@ -286,3 +286,14 @@ test("a BLE probe whose VERSION omits the feature list keeps the DM-32UV firmwar
 	await assert.rejects(pushSatelliteBundle(link, bundle, undefined, radio),
 		{ translationKey: "tools.satellite.status.dm32_firmware" });
 });
+
+test("the publish check waits for both push buttons on the deployed satellite pages", () => {
+	const workflow = readFileSync(new URL("../.github/workflows/publish-flasher.yml", import.meta.url), "utf8");
+	const start = workflow.indexOf("Verify published satellite pages");
+	const end = workflow.indexOf("Verify published language catalog");
+	assert.ok(start > 0 && end > start, "the workflow keeps its own satellite page verification step");
+	const section = workflow.slice(start, end);
+	for (const id of ["satellite-tle-push-ble", "satellite-tle-push"])
+		assert.ok(section.includes(`grep -q 'id="${id}"' "$RUNNER_TEMP/satellite-check.html"`),
+			`the deployed page must carry ${id}`);
+});

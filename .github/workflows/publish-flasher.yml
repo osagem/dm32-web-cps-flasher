@@ -134,6 +134,7 @@ jobs:
             ready=false
             for attempt in {1..12}; do
               if curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "$BASE/$path?check=${GITHUB_SHA}-${attempt}" -o "$RUNNER_TEMP/satellite-check.html" &&
+                grep -q 'id="satellite-tle-push-ble"' "$RUNNER_TEMP/satellite-check.html" &&
                 grep -q 'id="satellite-tle-push"' "$RUNNER_TEMP/satellite-check.html"; then
                 ready=true
                 break
