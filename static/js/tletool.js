@@ -9,6 +9,7 @@ import { pushSatelliteBundle } from "./satellite-radio.js?v=5c11f970ab";
 import {
 	Link, SerialStream, RFOUNDRY_USB, browserErrorKey, probe, serialApi, serialSupported,
 } from "./flasher/link.js";
+import { BleStream, bleSupported, probeBle } from "./codeplug/ble.js?v=ca2b80ffc7";
 import { page } from "./i18n.js";
 
 const { t } = page;
@@ -17,6 +18,7 @@ const amsatButton = document.getElementById("tle-amsat");
 const options = document.getElementById("satellite-tle-options");
 const buildButton = document.getElementById("satellite-tle-build");
 const pushButton = document.getElementById("satellite-tle-push");
+const pushBleButton = document.getElementById("satellite-tle-push-ble");
 const status = document.getElementById("satellite-tle-status");
 const providerInput = document.getElementById("tle-provider");
 const searchInput = document.getElementById("satellite-tle-search");
@@ -50,6 +52,7 @@ function showReadyState() {
 	const selected = selectedIds();
 	buildButton.disabled = true;
 	pushButton.disabled = true;
+	pushBleButton.disabled = true;
 	if (!catalog) {
 		status.textContent = t("tools.satellite.status.pick");
 		return;
@@ -66,6 +69,7 @@ function showReadyState() {
 		makeBundle();
 		buildButton.disabled = false;
 		pushButton.disabled = false;
+		pushBleButton.disabled = false;
 		status.textContent = t("tools.satellite.status.ready", { n: selected.length });
 	} catch (error) {
 		status.textContent = t("tools.satellite.status.invalid", { error: error.message });
@@ -159,7 +163,7 @@ function setPushProgress(step) {
 }
 
 function setBusy(busy) {
-	for (const control of [amsatButton, fileInput, providerInput, searchInput, buildButton, pushButton,
+	for (const control of [amsatButton, fileInput, providerInput, searchInput, buildButton, pushButton, pushBleButton,
 		...options.querySelectorAll("input")])
 		control.disabled = busy;
 }
@@ -173,6 +177,7 @@ amsatButton.addEventListener("click", async () => {
 		catalog = null;
 		buildButton.disabled = true;
 		pushButton.disabled = true;
+		pushBleButton.disabled = true;
 		status.textContent = error.message;
 	} finally {
 		setBusy(false);
@@ -189,6 +194,7 @@ fileInput.addEventListener("change", async () => {
 		catalog = null;
 		buildButton.disabled = true;
 		pushButton.disabled = true;
+		pushBleButton.disabled = true;
 		status.textContent = t("tools.satellite.status.too_large");
 		return;
 	}
@@ -198,6 +204,7 @@ fileInput.addEventListener("change", async () => {
 		catalog = null;
 		buildButton.disabled = true;
 		pushButton.disabled = true;
+		pushBleButton.disabled = true;
 		status.textContent = t("tools.satellite.status.read_failed", { error: error.message });
 	}
 });
@@ -227,6 +234,35 @@ buildButton.addEventListener("click", async () => {
 
 renderOptions();
 
+// The browser key for a BLE failure, with BLE-specific texts instead of the serial cable ones.
+function bleErrorKey(error) {
+	if (error?.name === "NotSupportedError")
+		return /Web Bluetooth/i.test(error.message || "") ? "flash.err.no_bluetooth" : "tools.satellite.status.ble_adapter";
+	if (error?.name === "NotAllowedError" || error?.name === "SecurityError") return "tools.satellite.status.ble_denied";
+	if (error?.name === "NetworkError") return "tools.satellite.status.ble_lost";
+	return browserErrorKey(error);
+}
+
+function reportPushFailure(error, browserKey = browserErrorKey(error)) {
+	status.textContent = t("tools.satellite.status.push_failed", {
+		error: error.translationKey ? t(error.translationKey) : browserKey ? t(browserKey) : error.message,
+	});
+}
+
+async function finishPush(stream, succeeded) {
+	if (stream) await stream.close();
+	setBusy(false);
+	if (succeeded) {
+		buildButton.disabled = false;
+		pushButton.disabled = false;
+		pushBleButton.disabled = false;
+	} else {
+		const failure = status.textContent;
+		showReadyState();
+		status.textContent = failure;
+	}
+}
+
 pushButton.addEventListener("click", async () => {
 	let stream;
 	let succeeded = false;
@@ -245,21 +281,35 @@ pushButton.addEventListener("click", async () => {
 		await pushSatelliteBundle(link, bundle, setPushProgress, radio);
 		succeeded = true;
 	} catch (error) {
-		const browserError = browserErrorKey(error);
-		status.textContent = t("tools.satellite.status.push_failed", {
-			error: error.translationKey ? t(error.translationKey) : browserError ? t(browserError) : error.message,
-		});
+		reportPushFailure(error);
 	} finally {
-		if (stream) await stream.close();
-		setBusy(false);
-		if (succeeded) {
-			buildButton.disabled = false;
-			pushButton.disabled = false;
-		} else {
-			const failure = status.textContent;
-			showReadyState();
-			status.textContent = failure;
-		}
+		await finishPush(stream, succeeded);
+	}
+});
+
+pushBleButton.addEventListener("click", async () => {
+	let stream;
+	let succeeded = false;
+	setBusy(true);
+	try {
+		setPushProgress("connecting_ble");
+		if (!bleSupported()) throw new Error(t("flash.err.no_bluetooth"));
+		// The chooser opens straight from the click, like the serial port chooser: Web Bluetooth needs the user gesture.
+		stream = await BleStream.request();
+		await refreshAmsat();
+		const bundle = makeBundle();
+		// A TLE request frame is small: 4 s covers the BLE notification latency without stalling for the 20 s link timeout.
+		const link = new Link(stream, { timeout: 4000 });
+		setPushProgress("checking");
+		const radio = await probeBle(link);
+		// The TLE commands are debug-link commands: a radio without the debug link cannot take a push.
+		if (!radio || radio.debugLink === false) throw new Error(t("tools.satellite.status.radio_not_found_ble"));
+		await pushSatelliteBundle(link, bundle, setPushProgress, radio);
+		succeeded = true;
+	} catch (error) {
+		reportPushFailure(error, bleErrorKey(error));
+	} finally {
+		await finishPush(stream, succeeded);
 	}
 });
 showReadyState();
