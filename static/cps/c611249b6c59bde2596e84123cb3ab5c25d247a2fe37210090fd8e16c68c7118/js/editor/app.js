@@ -164,7 +164,8 @@ function refresh() {
 			onclick: () => show(k) }, t(`editor.tab.${k}`), k in counts && k !== "radio" ? h("span", { class: "ed-count" }, String(counts[k])) : null);
 		return b;
 	}));
-	const conn = S.conn ? t("editor.status.connected", { radio: S.conn.radio.name }) + (S.conn.bluetooth ? " · Bluetooth" : "") : "";
+	const conn = S.conn ? t("editor.status.connected", { radio: S.conn.radio.name }) +
+		(S.conn.transport?.stream?.isBleAdapter ? " · BLE" : S.conn.bluetooth ? " · Bluetooth" : "") : "";
 	status.textContent = [S.fileName, S.dirty ? t("editor.status.unsaved") : t("editor.status.saved"), conn].filter(Boolean).join(" · ");
 	if (S.restrictedModel) status.textContent += " · " + t("editor.privacy.hidden");
 	renderView(p);
@@ -212,7 +213,7 @@ function renderToolbar(errors) {
 			connection,
 			button(t("editor.read"), readRadio),
 			button(t("editor.write"), writeRadio, { primary: true }),
-			S.conn?.bluetooth ? button(t("editor.bluetooth.disconnect"), () => exclusive(dropConnection), { quiet: true }) : null),
+			S.conn?.bluetooth ? button(t(S.conn.transport?.stream?.isBleAdapter ? "editor.ble.disconnect" : "editor.bluetooth.disconnect"), () => exclusive(dropConnection), { quiet: true }) : null),
 		h("div", { class: "ed-group" },
 			button(t("editor.undo"), undo, { disabled: !S.history.canUndo, quiet: true }),
 			button(t("editor.redo"), redo, { disabled: !S.history.canRedo, quiet: true })),
@@ -1638,7 +1639,7 @@ async function start() {
 		refresh();
 		say(t("editor.draft_restored", { time: fmtDate(new Date(draft.at), { dateStyle: "medium", timeStyle: "short" }) }), "info");
 	} else load(rt950Context() ? decode(imageFromNative(blankNative())) : empty(), rt950Context() ? "rt950-codeplug" : "codeplug");
-	if (!serialSupported() && !bluetoothSupported() && !S.sim) say(t("editor.no_serial"), "info");
+	if (!serialSupported() && !bluetoothSupported() && !bleSupported() && !S.sim) say(t("editor.no_serial"), "info");
 	if (S.sim) say(t("editor.sim"), "info");
 	if (location.hash === "#dm32-clone") cloneDialog(false);
 }

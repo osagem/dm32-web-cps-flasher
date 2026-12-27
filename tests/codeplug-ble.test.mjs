@@ -630,7 +630,7 @@ if (existsSync(statePath)) {
 		const state = JSON.parse(readFileSync(statePath, "utf8"));
 		assert.ok(state.overlays.includes("ble-adapter"));
 		const digest = state.editor_digest.split(":")[1];
-		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.ble.denied", "editor.ble.firmware", "editor.radio_err.no_answer_ble"];
+		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.ble.denied", "editor.ble.disconnect", "editor.ble.firmware", "editor.radio_err.no_answer_ble"];
 		for (const path of ["codeplug/index.html", "en/codeplug/index.html"]) {
 			const text = readFileSync(new URL("../" + path, import.meta.url), "utf8");
 			assert.match(text, new RegExp(`static/cps/${digest}/js/editor/app\\.js\\?v=${digest.slice(0, 10)}`));
@@ -641,6 +641,10 @@ if (existsSync(statePath)) {
 		const transport = readFileSync(new URL(`../static/cps/${digest}/js/codeplug/transport.js`, import.meta.url), "utf8");
 		assert.match(app, /import \{ BleStream, bleSupported \} from "\.\.\/codeplug\/ble\.js";/);
 		assert.match(app, /value: "ble"/);
+		// A BLE session is not labelled as the DM36's classic Bluetooth link, and a browser with only Web Bluetooth is not told it needs a cable.
+		assert.match(app, /S\.conn\.transport\?\.stream\?\.isBleAdapter \? " · BLE" : S\.conn\.bluetooth \? " · Bluetooth" : ""/);
+		assert.match(app, /S\.conn\.transport\?\.stream\?\.isBleAdapter \? "editor\.ble\.disconnect" : "editor\.bluetooth\.disconnect"/);
+		assert.match(app, /!bleSupported\(\) && !S\.sim/);
 		assert.match(app, /stream = await BleStream\.request\(\);/);
 		assert.match(app, /S\.connection === "ble" \? "editor\.ble\.firmware"/);
 		assert.match(app, /\["NotAllowedError", "SecurityError"\]\.includes\(e\?\.name\)/);
