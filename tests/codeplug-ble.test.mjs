@@ -192,13 +192,14 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 			setItem: (k, v) => store.set(k, String(v)),
 		} });
 		let reads = 0, clear = 0;
-		const seenTimeouts = [];
+		const seenTimeouts = [], seenTries = [];
 		const link = {
 			timeout: 20000,
 			s: { clear() { clear++; } },
-			async cpsRead(area, addr, len) {
+			async cpsRead(area, addr, len, tries) {
 				assert.deepEqual([area, addr, len], [9, 0, 46]);
 				seenTimeouts.push(link.timeout);
+				seenTries.push(tries);
 				reads++;
 				return reads === 1 ? null : area9Reply();
 			},
@@ -210,6 +211,8 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 		assert.ok(clear >= 1);
 		// Area 9 is bounded on both attempts: a silent radio must not wait out the 20 s Bluetooth timeout per try.
 		assert.deepEqual(seenTimeouts, [3000, 3000]);
+		// Each try is a single send: bleVersion owns the retry pauses and the 4 s whole-read budget, not cpsRead's 5 tries.
+		assert.deepEqual(seenTries, [1, 1]);
 		assert.equal(link.timeout, 20000);
 		assert.equal(p.board, "DM-32UV");
 		assert.equal(p.git, "abc12345");
@@ -310,6 +313,58 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 		assert.equal(invalid, null);
 	} finally {
 		if (origLocal) Object.defineProperty(globalThis, "localStorage", origLocal); else delete globalThis.localStorage;
+	}
+});
+
+test("bleVersion bounds the whole area 9 read, retries included, and restores the link timeout", async () => {
+	const realNow = Date.now;
+	try {
+		let now = 1000;
+		Date.now = () => now;
+		const seen = [];
+		const link = {
+			timeout: 20000,
+			s: { clear() {} },
+			async cpsRead(area, addr, len, tries) {
+				seen.push({ timeout: link.timeout, tries });
+				now += link.timeout;	// a silent radio waits out the whole per-attempt timeout
+				throw new Error("no answer to a codeplug read");
+			},
+		};
+		await assert.rejects(bleVersion(link), /no answer/);
+		// 3 s first try, 1 s left after the 100 ms pause, then the 4 s budget is spent: no third wait.
+		assert.equal(seen.length, 2);
+		assert.deepEqual(seen.map((x) => x.tries), [1, 1]);
+		assert.equal(seen[0].timeout, 3000);
+		assert.equal(seen[1].timeout, 1000, "second try is capped at the remaining budget");
+		assert.equal(link.timeout, 20000, "timeout restored after every attempt");
+
+		// Refusals get exactly one more ask; a refusal after an earlier lost reply reports the area 9 failure.
+		const refusals = [];
+		const refused = {
+			timeout: 3000,
+			s: { clear() {} },
+			async cpsRead(area, addr, len, tries) { refusals.push(tries); return null; },
+		};
+		await assert.rejects(bleVersion(refused), /BLE: area 9 read failed/);
+		assert.deepEqual(refusals, [1, 1]);
+		assert.equal(refused.timeout, 3000);
+
+		let calls = 0;
+		const flaky = {
+			timeout: 3000,
+			s: { clear() {} },
+			async cpsRead() {
+				calls++;
+				if (calls === 1) throw new Error("no answer to a codeplug read");
+				return null;
+			},
+		};
+		await assert.rejects(bleVersion(flaky), /BLE: area 9 read failed/);
+		assert.equal(calls, 2);
+		assert.equal(flaky.timeout, 3000);
+	} finally {
+		Date.now = realNow;
 	}
 });
 
@@ -567,6 +622,7 @@ if (existsSync(statePath)) {
 		assert.ok(entries.includes(`static/cps/${digest}/js/codeplug/ble.js`));
 		const ble = readFileSync(new URL("../static/js/codeplug/ble.js", import.meta.url));
 		assert.match(ble.toString(), /const AREA9_TIMEOUT = 3000;/);
+		assert.match(ble.toString(), /const AREA9_BUDGET = 4000;/);
 		const hash = (await import("node:crypto")).createHash("sha256").update(ble).digest("hex").slice(0, 10);
 		assert.ok(entries.includes(`static/js/codeplug/ble.js?v=${hash}`));
 	});

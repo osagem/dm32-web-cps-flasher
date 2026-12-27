@@ -16,8 +16,12 @@ const BANNER_QUIET_MS = 120;
 const OPERATION_TIMEOUT = 10000;
 const WRITE_GAP_MS = 2;
 // Transparent adapters answer an area 9 CPS read in about 55 ms (DX32) to 180 ms (BF_Writer): 3 s is ample, and keeps a
-// silent radio (wrong device, radio off) from waiting out the 20 s Bluetooth link timeout on every retry.
+// silent radio (wrong device, radio off) from waiting out the 20 s Bluetooth link timeout on every try.
 const AREA9_TIMEOUT = 3000;
+// The whole area 9 read is bounded, retries included: one lost reply gets another try, but a silent link stops at
+// about 4 s instead of stacking three 3 s waits plus the retry pauses (10 s or more).
+const AREA9_BUDGET = 4000;
+const AREA9_ATTEMPTS = 3;
 // DebugLink VERSION and INFO_CHIP are optional over a BLE adapter: cap them so a firmware without them still connects.
 const DEBUGLINK_TIMEOUT = 2000;
 
@@ -329,23 +333,44 @@ export class BleStream {
 // The dialog can also answer with a stale 0x2D right after connecting: link.cpsRead returns null (refused) for it,
 // so wait 120 ms and ask once more for the real area 9 answer.
 export async function bleVersion(link) {
-	let b;
-	const prevTimeout = link.timeout;
-	if (Number.isFinite(prevTimeout)) link.timeout = Math.min(prevTimeout, AREA9_TIMEOUT);
-	try {
-		b = await link.cpsRead(9, 0, 46, 3);
-		if (b === null) {
-			await sleep(120);
-			link.s?.clear?.();
-			b = await link.cpsRead(9, 0, 46, 3);
+	let b = null, lastError = null;
+	const started = Date.now();
+	// One attempt: a single send (tries=1) so the retry pauses and the remaining budget stay under our control.
+	const ask = async () => {
+		const prevTimeout = link.timeout;
+		const left = Math.max(1, AREA9_BUDGET - (Date.now() - started));
+		if (Number.isFinite(prevTimeout)) link.timeout = Math.min(prevTimeout, AREA9_TIMEOUT, left);
+		try {
+			return await link.cpsRead(9, 0, 46, 1);
+		} finally {
+			link.timeout = prevTimeout;
 		}
+	};
+	try {
+		for (let attempt = 0; attempt < AREA9_ATTEMPTS; attempt++) {
+			if (attempt) {
+				if (AREA9_BUDGET - (Date.now() - started) <= 0) break;
+				// A refusal is the stale 0x2D right after connecting: wait it out, then ask once more. A lost reply
+				// (thrown) may retry within the same budget.
+				await sleep(lastError ? 100 : 120);
+				link.s?.clear?.();
+			}
+			try {
+				b = await ask();
+				lastError = null;	// answered (or refused) this time: only a thrown try counts as the failure to report
+				if (b !== null) break;
+				if (attempt) break;	// refused twice over: report the area 9 failure below
+			} catch (e) {
+				lastError = e;
+				b = null;
+			}
+		}
+		if (b === null && lastError) throw lastError;
 	} catch (e) {
 		const s = link.s || {};
 		const first = Array.from(s.first || []).map((x) => x.toString(16).padStart(2, "0")).join(" ");
 		console.warn("[BLE] area9 read failed:", e?.message || String(e), "| received=" + (s.received ?? "?"), "| first=[" + first + "]");
 		throw e;
-	} finally {
-		link.timeout = prevTimeout;
 	}
 	if (!b || b.length < 40) {
 		const s = link.s || {};
