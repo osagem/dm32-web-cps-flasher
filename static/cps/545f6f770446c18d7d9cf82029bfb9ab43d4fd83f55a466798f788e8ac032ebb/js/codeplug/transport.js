@@ -378,6 +378,9 @@ export class CpsSerial {
 	// radio doesn't say. A foreign region (another firmware's data still there) makes the radio refuse every write
 	async storage() {
 		if (this.rt950) return { region: "ours", pending: false };
+		// STORAGE INFO is a debug link command: a BLE radio whose probe found no debug link cannot answer it, so don't
+		// wait out the cap below on every write (app.js ensureStorage() asks for the region before each write).
+		if (this.stream?.isBleAdapter && this.probe?.debugLink === false) return null;
 		// STORAGE INFO is optional debug link firmware; over a BLE adapter don't wait out the 20 s Bluetooth timeout.
 		const ble = !!this.stream?.isBleAdapter;
 		const prevTimeout = this.link.timeout;

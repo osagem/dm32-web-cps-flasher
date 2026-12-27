@@ -371,6 +371,12 @@ test("a BLE radio without DebugLink identifies over CPS without probing FastLink
 	assert.deepEqual(commands, [CMD.VERSION, CMD.INFO_CHIP]);
 	assert.ok(!commands.includes(CMD.STORAGE), "STORAGE INFO was not probed without a debug link");
 	assert.ok(!commands.includes(0x1C), "FastLink INFO was not probed without a debug link");
+	// The editor asks for the storage region before every write: a no-DebugLink radio must not spend the probe's
+	// 4 s cap on it again.
+	const startedStorage = Date.now();
+	assert.equal(await transport.storage(), null);
+	assert.ok(Date.now() - startedStorage < 500);
+	assert.ok(!commands.includes(CMD.STORAGE));
 	// who() identifies again (one fresh area 9 read) but neither VERSION nor INFO_CHIP is asked again: the debug link
 	// stayed silent on this connection already, so both would only time out at their 2 s cap again.
 	const startedWho = Date.now();
@@ -551,6 +557,7 @@ if (existsSync(statePath)) {
 		assert.match(transport, /if \(this\.stream\?\.isBleAdapter\) return this\.probe\.chip\?\.uid \?\? null;/);
 		assert.match(transport, /this\.flash = this\.stream\?\.isBleAdapter \? \(p\.flash \?\? null\) : await this\.link\.flashSize\(\);/);
 		assert.match(transport, /const cap = this\.stream\?\.isBleAdapter && Number\.isFinite\(prev\) && prev > 4000;/);
+		assert.match(transport, /if \(this\.stream\?\.isBleAdapter && this\.probe\?\.debugLink === false\) return null;/);
 
 		const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 		const entries = JSON.parse(worker.match(/const PRECACHE = (\[.*?\]);/s)[1]);
