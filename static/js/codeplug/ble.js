@@ -4,7 +4,7 @@
 // BH7JAG-DM32... name) and BF_Writer (FF00/FF02/FF01). The stream has the same interface as BluetoothStream and
 // SerialStream, and adds the BLE-specific area 9 version read with DebugLink/cache feature fallback.
 //
-import { parseRadioInfo } from "../flasher/link.js";
+import { parseRadioInfo, flashBytes } from "../flasher/link.js";
 
 // Both adapters are transparent bridges, not DM36's framed ET25 host service. Their GATT writes carry the radio's
 // UART bytes and notifications return the radio's replies. The radio stalls an X 2 frame on a mid-frame gap, so the
@@ -395,8 +395,11 @@ export async function bleVersion(link) {
 	return { board: prof.board, git: area9.git, codec: "", features, display: "", version: linkVersion || {}, area9 };
 }
 
-// Same shape as link.js probe(), using the BLE area 9 version read instead of DebugLink VERSION.
+// Same shape as link.js probe(), using the BLE area 9 version read instead of DebugLink VERSION. flash: the memory
+// chip size from the same area 9 answer, so identify() needs no second area 9 read (link.flashSize() would wait out
+// the full Bluetooth timeout if the radio went quiet).
 export async function probeBle(link) {
+	link.probeError = null;
 	try {
 		const v = await bleVersion(link);
 		let chip = null;
@@ -418,7 +421,7 @@ export async function probeBle(link) {
 		// answer too; a radio with neither does not speak the debug link and those probes would only time out.
 		const debugLink = Object.keys(debugVersion).length > 0 || !!chip;
 		return { board: v.board, git: v.git, codec: debugVersion.codec || v.codec || "", features: v.features || "",
-			display: debugVersion.display || v.display || "", version, chip, debugLink };
+			display: debugVersion.display || v.display || "", version, chip, debugLink, flash: flashBytes(v.area9?.flashId ?? null) };
 	} catch (e) {
 		link.probeError = e;
 		return null;

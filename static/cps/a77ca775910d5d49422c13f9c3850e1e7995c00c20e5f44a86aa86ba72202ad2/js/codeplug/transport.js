@@ -197,7 +197,9 @@ export class CpsSerial {
 				this.fast = info;
 			}
 		}
-		this.flash = await this.link.flashSize();
+		// A BLE probe already read the radio info (area 9): reuse its flash id instead of another read at the full
+		// Bluetooth link timeout.
+		this.flash = this.stream?.isBleAdapter ? (p.flash ?? null) : await this.link.flashSize();
 		note("transport", { fast: !!this.fast, compact: this.compact, staging: this.fast?.stageMax || 0, flash: this.flash });
 		if (!bleNoDebug && (await this.storage())?.region === "nomap") throw new TransportError("no_storage", { flash: this.flash });
 		return { radio, probe: p };

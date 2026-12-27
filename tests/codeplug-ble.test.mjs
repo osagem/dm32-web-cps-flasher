@@ -217,6 +217,7 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 		assert.equal(p.version.git, "abc12345", "without DebugLink VERSION the radio info's git is still available");
 		assert.equal(p.debugLink, true, "INFO_CHIP answered, so the debug link itself is reachable");
 		assert.deepEqual(p.chip, { uid: "chip" });
+		assert.equal(p.flash, 0x1000000, "flash size comes from the same area 9 answer");
 		const silent = await probeBle({
 			timeout: 3000, s: { clear() {} },
 			async cpsRead() { return area9Reply(); },
@@ -319,7 +320,9 @@ test("a BLE radio without DebugLink identifies over CPS without probing FastLink
 		board: "DM-32UV", base: 0x700000, end: 0xF00000, image: encode(model).bytes, radioInfo: true,
 	});
 	const answer = radio.answer.bind(radio), commands = [];
+	let area9Reads = 0;
 	radio.answer = (req) => {
+		if (req[0] === 0x52 && req[1] === 9) area9Reads++;
 		if (req[0] !== 0xA5) return answer(req);
 		commands.push(parseFrames(req)[0]?.cmd);
 		return new Uint8Array(0);	// no debug link: VERSION and INFO_CHIP stay unanswered
@@ -364,6 +367,7 @@ test("a BLE radio without DebugLink identifies over CPS without probing FastLink
 	assert.equal(transport.probe.debugLink, false);
 	assert.equal(transport.fast, null, "FastLink is a debug link protocol and was not probed");
 	assert.equal(transport.flash, 0x1000000, "the area 9 flash size is still used");
+	assert.equal(area9Reads, 1, "identify reused the probe's area 9 answer instead of reading area 9 again");
 	assert.deepEqual(commands, [CMD.VERSION, CMD.INFO_CHIP]);
 	assert.ok(!commands.includes(CMD.STORAGE), "STORAGE INFO was not probed without a debug link");
 	assert.ok(!commands.includes(0x1C), "FastLink INFO was not probed without a debug link");
@@ -523,6 +527,7 @@ if (existsSync(statePath)) {
 		assert.match(transport, /p\.debugLink === false/);
 		assert.match(transport, /Math\.min\(prevTimeout, 4000\)/);
 		assert.match(transport, /if \(this\.stream\?\.isBleAdapter\) return this\.probe\.chip\?\.uid \?\? null;/);
+		assert.match(transport, /this\.flash = this\.stream\?\.isBleAdapter \? \(p\.flash \?\? null\) : await this\.link\.flashSize\(\);/);
 
 		const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 		const entries = JSON.parse(worker.match(/const PRECACHE = (\[.*?\]);/s)[1]);

@@ -59,16 +59,21 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  			const fl = new FastLink(this.link);
  			const info = await fl.info().catch(() => null);
  			if (info?.writable !== undefined && info.block === BLOCK) {
-@@ -191,7 +199,7 @@ export class CpsSerial {
+@@ -189,9 +197,11 @@ export class CpsSerial {
+ 				this.fast = info;
+ 			}
  		}
- 		this.flash = await this.link.flashSize();
+-		this.flash = await this.link.flashSize();
++		// A BLE probe already read the radio info (area 9): reuse its flash id instead of another read at the full
++		// Bluetooth link timeout.
++		this.flash = this.stream?.isBleAdapter ? (p.flash ?? null) : await this.link.flashSize();
  		note("transport", { fast: !!this.fast, compact: this.compact, staging: this.fast?.stageMax || 0, flash: this.flash });
 -		if ((await this.storage())?.region === "nomap") throw new TransportError("no_storage", { flash: this.flash });
 +		if (!bleNoDebug && (await this.storage())?.region === "nomap") throw new TransportError("no_storage", { flash: this.flash });
  		return { radio, probe: p };
  	}
  
-@@ -229,6 +237,9 @@ export class CpsSerial {
+@@ -229,6 +239,9 @@ export class CpsSerial {
  	async who(radios) {
  		await this.identify(radios);
  		if (this.probe.version?.programming_locked === "1") return null;
@@ -78,7 +83,7 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  		try {
  			return (await this.link.chip())?.uid ?? null;
  		} catch {
-@@ -260,8 +271,14 @@ export class CpsSerial {
+@@ -260,8 +273,14 @@ export class CpsSerial {
  		const img = await this.fastOr(() => this.fastRead({ iddb, progress, signal, cache }), () => this.cpsRead({ iddb, progress, signal }));
  		const offset = kvTail(img.bytes);
  		if (offset) {
@@ -95,7 +100,7 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  			if (decodeArea(img.bytes).state !== "valid") throw new Error("Damaged RFKV continuation");
  		}
  		return img;
-@@ -359,10 +376,16 @@ export class CpsSerial {
+@@ -359,10 +378,16 @@ export class CpsSerial {
  	// radio doesn't say. A foreign region (another firmware's data still there) makes the radio refuse every write
  	async storage() {
  		if (this.rt950) return { region: "ours", pending: false };
