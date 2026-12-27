@@ -26,7 +26,7 @@
 
 3.咸鱼VCCDELAY小板 https://m.tb.cn/h.jyuLN58?tk=4QfC6JYqcCB
 
-4.固件烧录与在线编辑器：克隆本仓库后无需安装任何依赖（只需要系统有 Python 3），在仓库目录运行 “python3 tools/serve_flasher.py --no-browser --port 15973”，浏览器打开“http://127.0.0.1:15973/flash/” ；Windows 下把 python3 换成 python 或 py -3 即可
+4.固件烧录与在线编辑器：克隆本仓库后无需安装任何依赖（只需要系统有 Python 3），在仓库目录运行 “python3 tools/serve_flasher.py --no-browser --port 15973”，浏览器打开“ http://127.0.0.1:15973/flash/ ” ；Windows 下把 python3 换成 python 或 py -3 即可
 
 5.卫星 TLE 更新页面：启动上面服务后打开“http://127.0.0.1:15973/en/satellite/index.html?check=tle”，点“Use AMSAT daily TLE bulletin”加载星历（本地服务会实时从 https://www.amsat.org/tle/daily-bulletin.txt 拉取最新公告并缓存到 data/amsat-tle.txt，断网时自动用缓存；拉取不到网络时可先手动下载 bulletin 再用“Browse for TLE file”选择本地文件），选好卫星（最多 10 颗）后点“Push to radio over BLE”通过蓝牙写入 TLE，或用“Push to radio over USB/serial”走有线
 
