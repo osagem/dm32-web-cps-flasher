@@ -260,6 +260,7 @@
   "editor.bluetooth.firmware_cable": "Firmware installation and recovery use the programming cable. Bluetooth is available for codeplug transfers.",
   "editor.ble.help": "Power the radio on and plug a BLE adapter (BF_Writer or DX32-PM1AT / BH7JAG-DM32) into the K-head, then choose Read from Radio and pick the device whose name starts with BF_Writer, DX32 or BH7JAG-DM32. Keep the radio switched on and nearby.",
   "editor.ble.lost": "The BLE connection ended. Check that the radio is switched on and the adapter is seated in the K-head, then connect again. Re-read the codeplug before retrying an interrupted write.",
+  "editor.ble.denied": "The browser refused the Bluetooth request. Allow Bluetooth for this site in the browser's site settings, then click again.",
   "editor.ble.firmware": "Firmware updates open in the flasher page; the editor lets go of the radio first.",
   "editor.radio_err.no_bluetooth": "This browser does not provide Web Bluetooth. Open the HTTPS site in a browser with Web Bluetooth support, or use the programming cable.",
   "editor.radio_err.no_answer_bluetooth": "No compatible firmware answered over Bluetooth. Select Bluetooth in Settings → Connections → Host port on the DM36, check that this firmware includes Bluetooth, and connect again.",

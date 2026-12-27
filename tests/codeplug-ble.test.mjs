@@ -630,7 +630,7 @@ if (existsSync(statePath)) {
 		const state = JSON.parse(readFileSync(statePath, "utf8"));
 		assert.ok(state.overlays.includes("ble-adapter"));
 		const digest = state.editor_digest.split(":")[1];
-		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.ble.firmware", "editor.radio_err.no_answer_ble"];
+		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.ble.denied", "editor.ble.firmware", "editor.radio_err.no_answer_ble"];
 		for (const path of ["codeplug/index.html", "en/codeplug/index.html"]) {
 			const text = readFileSync(new URL("../" + path, import.meta.url), "utf8");
 			assert.match(text, new RegExp(`static/cps/${digest}/js/editor/app\\.js\\?v=${digest.slice(0, 10)}`));
@@ -643,6 +643,7 @@ if (existsSync(statePath)) {
 		assert.match(app, /value: "ble"/);
 		assert.match(app, /stream = await BleStream\.request\(\);/);
 		assert.match(app, /S\.connection === "ble" \? "editor\.ble\.firmware"/);
+		assert.match(app, /\["NotAllowedError", "SecurityError"\]\.includes\(e\?\.name\)/);
 		assert.match(transport, /probeBle\(this\.link\)/);
 		assert.match(transport, /stream\.isBleAdapter \? \(stream\.bleChunk \|\| 384\)/);
 		assert.match(transport, /p\.debugLink === false/);

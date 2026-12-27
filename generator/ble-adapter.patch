@@ -194,7 +194,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  		// dbKnown: the radio's ID database is the model's (read or written since the model was loaded)
  		S.conn = { transport: tr, radio: sizedRadio(tr), probe, image: null, uid: null, cable, bluetooth, dbKnown: false };
  		return S.conn;
-@@ -1020,10 +1035,18 @@ function radioError(e) {
+@@ -1020,10 +1035,23 @@ function radioError(e) {
  	if (e instanceof TransportError) {
  		const p = { ...e.params };
  		if (typeof p.addr === "number") p.addr = `0x${p.addr.toString(16).toUpperCase()}`;
@@ -211,10 +211,15 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
 +	if (S.connection === "ble" && ["NetworkError", "InvalidStateError"].includes(e?.name)) {
 +		return `${t("editor.ble.lost")} (${e.message})`;
 +	}
++	// A blocked site permission or a chooser opened without a click: the serial browser errors below have no texts in
++	// the editor's catalog (flash.err.*), so give the BLE adapter its own wording.
++	if (S.connection === "ble" && ["NotAllowedError", "SecurityError"].includes(e?.name)) {
++		return `${t("editor.ble.denied")} (${e.message})`;
++	}
  	if (S.connection === "bluetooth" && ["NetworkError", "InvalidStateError"].includes(e?.name)) {
  		return `${t("editor.bluetooth.lost")} (${e.message})`;
  	}
-@@ -1228,13 +1251,21 @@ async function readRadio() {
+@@ -1228,13 +1256,21 @@ async function readRadio() {
  			// the ID database can be megabytes: its header first, and a long read of it offered, not made. Then one read
  			// (one progress bar) of the codeplug and, when wanted, the database
  			const cached = !!c.image && c.dbKnown;
@@ -238,7 +243,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  			// the header just read serves as the cache for its own block on a first read
  			const img = await withProgress(t("editor.reading", { radio: c.radio.name }), (bar, signal) =>
  				c.transport.read({ iddb: readDb, signal, cache: c.image || head, progress: (n, total) => bar.set(n, total) }));
-@@ -1243,7 +1274,12 @@ async function readRadio() {
+@@ -1243,7 +1279,12 @@ async function readRadio() {
  			// few blocks is mostly round trips: too few to tell
  			const took = c.transport.moved - moved;
  			if (!c.image && took >= 65536) c.rate = took / Math.max(0.25, (performance.now() - t0) / 1000);
@@ -252,7 +257,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  			c.image = img.clone();
  			c.imageRestricted = restricted;
  			if (db && !readDb) {
-@@ -1306,7 +1342,7 @@ async function offerUpdate(c) {
+@@ -1306,7 +1347,7 @@ async function offerUpdate(c) {
  	const gains = UPDATE_GAINS.filter((f) => String(rel.features || "").split(",").includes(f) && !has.includes(f));
  	diag.note("update offered", { running: v.release || v.git, release: rel.version, gains });
  	const body = [h("p", {}, t("editor.update.text", { radio: c.radio.name, version: rel.version, running }))];
@@ -261,7 +266,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  	if (gains.length) body.push(h("p", {}, t("editor.update.gains")), h("ul", {}, ...gains.map((f) => h("li", {}, t(`editor.update.gain.${f}`)))));
  	dialog(t("editor.update.title"), body, t("editor.update.go"), async (close) => {
  		// the flasher's tab needs the port: this one lets go of it (opened first, in the click, so no popup blocker stops it)
-@@ -1433,7 +1469,10 @@ function keepPref(v) {
+@@ -1433,7 +1474,10 @@ function keepPref(v) {
  function writeChosen(c, { want }, iddb, prepared, editBase) {
  	return exclusive(async () => {
  		let step = "write codeplug";
@@ -272,7 +277,7 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  			const res = await withProgress(t("editor.writing", { radio: c.radio.name }), async (bar, signal) => {
  				// the CPS rewrites the whole codeplug with a database; the fast protocol checks every block's CRC itself
  				const r = await c.transport.write(want, iddb && !c.transport.fast ? null : c.image, { iddb, signal, progress: (n, total) => bar.set(n, total, t("editor.progress.write")) });
-@@ -1443,7 +1482,9 @@ function writeChosen(c, { want }, iddb, prepared, editBase) {
+@@ -1443,7 +1487,9 @@ function writeChosen(c, { want }, iddb, prepared, editBase) {
  				await c.transport.finish();
  				return r;
  			});

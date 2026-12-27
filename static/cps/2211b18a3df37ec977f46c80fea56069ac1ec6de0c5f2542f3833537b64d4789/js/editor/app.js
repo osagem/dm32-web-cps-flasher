@@ -1047,6 +1047,11 @@ function radioError(e) {
 	if (S.connection === "ble" && ["NetworkError", "InvalidStateError"].includes(e?.name)) {
 		return `${t("editor.ble.lost")} (${e.message})`;
 	}
+	// A blocked site permission or a chooser opened without a click: the serial browser errors below have no texts in
+	// the editor's catalog (flash.err.*), so give the BLE adapter its own wording.
+	if (S.connection === "ble" && ["NotAllowedError", "SecurityError"].includes(e?.name)) {
+		return `${t("editor.ble.denied")} (${e.message})`;
+	}
 	if (S.connection === "bluetooth" && ["NetworkError", "InvalidStateError"].includes(e?.name)) {
 		return `${t("editor.bluetooth.lost")} (${e.message})`;
 	}
