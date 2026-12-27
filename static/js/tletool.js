@@ -311,6 +311,9 @@ pushBleButton.addEventListener("click", async () => {
 		const radio = await probeBle(link);
 		// A link that dropped while identifying is a connection loss, not an unrecognised radio.
 		if (!radio && ["NetworkError", "InvalidStateError"].includes(link.probeError?.name)) throw link.probeError;
+		// The radio answered area 9, but its model or layout is unknown to the BLE probe: the push works over USB/serial.
+		if (!radio && /^BLE: (?:area 9 structure invalid|unsupported radio type)/.test(link.probeError?.message || ""))
+			throw new Error(t("tools.satellite.status.ble_unsupported"));
 		if (!radio) throw new Error(t("tools.satellite.status.radio_not_found_ble"));
 		// The TLE commands are debug-link commands: a radio without the debug link cannot take a push.
 		if (radio.debugLink === false) throw new Error(t("tools.satellite.status.ble_nodebug"));

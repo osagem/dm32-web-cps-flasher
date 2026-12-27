@@ -111,7 +111,8 @@ test("both updater pages offer a BLE push left of the USB/serial push and carry 
 		for (const key of ["tools.satellite.push_ble", "tools.satellite.status.radio_connecting_ble",
 			"tools.satellite.status.radio_not_found_ble", "tools.satellite.status.ble_adapter",
 			"tools.satellite.status.ble_denied", "tools.satellite.status.ble_lost", "tools.satellite.status.ble_nodebug",
-			"tools.satellite.status.ble_no_device", "tools.satellite.status.ble_no_answer", "flash.err.no_bluetooth"])
+			"tools.satellite.status.ble_no_device", "tools.satellite.status.ble_no_answer",
+			"tools.satellite.status.ble_unsupported", "flash.err.no_bluetooth"])
 			assert.ok(t[key]?.trim(), `${lang || "es/"} satellite page has ${key}`);
 		assert.ok(t["tools.satellite.push_ble"].includes("BLE"));
 	}
@@ -125,6 +126,7 @@ test("both updater pages offer a BLE push left of the USB/serial push and carry 
 		/const radio = await probeBle\(link\);/,
 		/if \(!radio \&\& \["NetworkError", "InvalidStateError"\]\.includes\(link\.probeError\?\.name\)\) throw link\.probeError;/,
 		/error\?\.name === "NetworkError" \|\| error\?\.name === "InvalidStateError"\) return "tools\.satellite\.status\.ble_lost";/,
+		/if \(!radio && \/\^BLE: \(\?:area 9 structure invalid\|unsupported radio type\)\/\.test\(link\.probeError\?\.message \|\| ""\)\)\s*\n\s*throw new Error\(t\("tools\.satellite\.status\.ble_unsupported"\)\);/,
 		/if \(!radio\) throw new Error\(t\("tools\.satellite\.status\.radio_not_found_ble"\)\);/,
 		/if \(radio\.debugLink === false\) throw new Error\(t\("tools\.satellite\.status\.ble_nodebug"\)\);/,
 		/if \(error\?\.name === "NotFoundError"\) return "tools\.satellite\.status\.ble_no_device";/,
@@ -181,7 +183,7 @@ test("Full v7 pushes TLE blocks, commits and verifies both readbacks", async () 
 
 // A transparent BLE adapter wired to a DM-32UV: the CPS area 9 read, DebugLink VERSION/INFO_CHIP and the 0x26
 // satellite commands all arrive as plain UART bytes, with the link framed the same way as over a cable.
-function simulatedBleRadio(features) {
+function simulatedBleRadio(features, radioType = 6) {
 	const data = [];
 	let profiles;
 	const stream = {
@@ -201,7 +203,7 @@ function simulatedBleRadio(features) {
 				assert.deepEqual([...bytes], [0x52, 9, 0, 0, 0, 0, 0, 46]);
 				const info = new Uint8Array(46);
 				info[0] = 3;	// structVersion
-				info[4] = 6;	// radioType: DM-32UV
+				info[4] = radioType;	// radioType: 6 is DM-32UV
 				info.set(new TextEncoder().encode("7b872bbf"), 8);
 				info.set(new TextEncoder().encode("20261227120000"), 24);
 				info[40] = 24;	// 16 MB flash
@@ -263,4 +265,12 @@ test("a BLE radio probes over area 9 and DebugLink, then takes the same TLE push
 	const steps = [];
 	await pushSatelliteBundle(link, bundle, (step) => steps.push(step), radio);
 	assert.deepEqual(steps, ["writing", "committing", "verifying", "done"]);
+});
+
+test("a BLE radio with an unregistered area 9 model keeps the probe reason the page explains", async () => {
+	const link = new Link(simulatedBleRadio("FM,DMR,SATELLITE_TLE", 7), { timeout: 1000 });
+	assert.equal(await probeBle(link), null);
+	assert.match(link.probeError?.message || "", /^BLE: (?:area 9 structure invalid|unsupported radio type)/);
+	const tool = readFileSync(new URL("../static/js/tletool.js", import.meta.url), "utf8");
+	assert.match(tool, /\^BLE: \(\?:area 9 structure invalid\|unsupported radio type\)/);
 });
