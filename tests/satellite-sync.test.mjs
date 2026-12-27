@@ -129,7 +129,7 @@ test("both updater pages offer a BLE push left of the USB/serial push and carry 
 		/if \(radio\.debugLink === false\) throw new Error\(t\("tools\.satellite\.status\.ble_nodebug"\)\);/,
 		/if \(error\?\.name === "NotFoundError"\) return "tools\.satellite\.status\.ble_no_device";/,
 		/await pushSatelliteBundle\(link, bundle, setPushProgress, radio\);/,
-		/if \(stream\) await stream\.close\(\);/,
+		/if \(stream\) \{\s*try \{ await stream\.close\(\); \} catch \{ \/\* already gone \*\/ \}\s*\}/,
 	])
 		assert.match(tool, pattern);
 });

@@ -252,7 +252,10 @@ function reportPushFailure(error, browserKey = browserErrorKey(error)) {
 }
 
 async function finishPush(stream, succeeded) {
-	if (stream) await stream.close();
+	// A stream that fails to close is already gone; the page must still unlock and show the result.
+	if (stream) {
+		try { await stream.close(); } catch { /* already gone */ }
+	}
 	setBusy(false);
 	if (succeeded) {
 		buildButton.disabled = false;
