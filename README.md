@@ -42,4 +42,5 @@
 
 4.理论上，VCCDELAY+任意蓝牙透传模块都能用于K头，或者找对对讲机主板上的串口焊点内置，大伙自己尝试，有的设备串口可能不需要处理模块同步启动影响就不需要VCCDELAY了
 
-5.本地运行需要能访问 https://www.amsat.org/ 才能拉取最新 AMSAT TLE 公告；网络受限时可在启动服务前设置代理，例如 “HTTPS_PROXY=http://127.0.0.1:7897 python3 tools/serve_flasher.py --no-browser --port 15973”（Windows 用 set HTTPS_PROXY=... 或系统代理）
+## 更新追踪
+当前跟随上游更新至固件支持版本 NXDN-P25-DM32 2026.12.25-7b872bbf（https://github.com/donttellmeimcute/DM32-nxdn-p25/releases）
