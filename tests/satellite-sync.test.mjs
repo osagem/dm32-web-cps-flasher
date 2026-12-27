@@ -122,6 +122,8 @@ test("both updater pages offer a BLE push left of the USB/serial push and carry 
 		/if \(!bleSupported\(\)\) throw new Error\(t\("flash\.err\.no_bluetooth"\)\);/,
 		/stream = await BleStream\.request\(\);/,
 		/const radio = await probeBle\(link\);/,
+		/if \(!radio \&\& \["NetworkError", "InvalidStateError"\]\.includes\(link\.probeError\?\.name\)\) throw link\.probeError;/,
+		/error\?\.name === "NetworkError" \|\| error\?\.name === "InvalidStateError"\) return "tools\.satellite\.status\.ble_lost";/,
 		/if \(!radio \|\| radio\.debugLink === false\) throw new Error\(t\("tools\.satellite\.status\.radio_not_found_ble"\)\);/,
 		/await pushSatelliteBundle\(link, bundle, setPushProgress, radio\);/,
 		/if \(stream\) await stream\.close\(\);/,
