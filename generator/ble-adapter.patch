@@ -288,3 +288,14 @@ diff --git a/static/js/editor/app.js b/static/js/editor/app.js
  			c.image = want.clone();
  			if (iddb) c.dbKnown = true;
  			S.iddbChanged = false;
+@@ -1558,7 +1604,9 @@ function reportContext() {
+ 	const c = S.conn, m = S.model;
+ 	return {
+ 		sim: S.sim,
+-		radio: c ? { id: c.radio?.id, board: c.probe?.board, git: c.probe?.git, features: c.probe?.features, codec: c.probe?.codec, cable: c.cable, storage: c.storage?.region } : null,
++		radio: c ? { id: c.radio?.id, board: c.probe?.board, git: c.probe?.git, features: c.probe?.features, codec: c.probe?.codec,
++			cable: c.cable, transport: c.transport.stream?.isBleAdapter ? "ble" : c.bluetooth ? "bluetooth" : c.cable ? "cable" : "usb",
++			storage: c.storage?.region } : null,
+ 		codeplug: m ? { channels: m.channels.length, zones: m.zones.length, contacts: m.contacts.length, iddb: m.iddb?.count || 0,
+ 			dirty: S.dirty, iddbChanged: S.iddbChanged, errors: problems().filter((p) => p.level === "error").length } : null,
+ 		tab: S.tab,

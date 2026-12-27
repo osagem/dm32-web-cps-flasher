@@ -644,6 +644,7 @@ if (existsSync(statePath)) {
 		assert.match(app, /stream = await BleStream\.request\(\);/);
 		assert.match(app, /S\.connection === "ble" \? "editor\.ble\.firmware"/);
 		assert.match(app, /\["NotAllowedError", "SecurityError"\]\.includes\(e\?\.name\)/);
+		assert.match(app, /transport: c\.transport\.stream\?\.isBleAdapter \? "ble"/);
 		assert.match(transport, /probeBle\(this\.link\)/);
 		assert.match(transport, /stream\.isBleAdapter \? \(stream\.bleChunk \|\| 384\)/);
 		assert.match(transport, /p\.debugLink === false/);
