@@ -273,6 +273,7 @@ test("probeBle retries a refused area 9, prefers DebugLink features, then the ca
 		});
 		assert.ok(fallback.features.split(",").includes("IDDB_COMPACT"));
 		assert.ok(fallback.features.split(",").includes("CPS_FAST"));
+		assert.ok(fallback.features.split(",").includes("SIG_TONES"), "the built-in DM32 table carries SIG_TONES so signaling tones are not flagged as unsupported");
 		// An area 9 answer without a revision string neither reads nor writes the shared empty-git cache entry.
 		store.set("dm32:features:", "POISON");
 		const noGit = await bleVersion({

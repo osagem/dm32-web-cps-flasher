@@ -67,7 +67,7 @@ const FEATURES_DM32 = [
 	"NET_TCP", "NET_PPP", "NET_KISS", "MDNS", "TFTP", "TFTP_IDDB", "IDDB_COMPACT",
 	"VFO", "VFO_FM", "VFO_DMR", "AM_RX", "BCAST_FM", "UI_SETTINGS", "CHANNEL_LIST", "CRASH_LOG", "SCAN",
 	"MONITOR_SCAN", "AUTO_DIGITAL", "CW", "BEEP", "FM_TX_TONES", "DTMF", "VOX",
-	"BATTERY_SAVE", "CPS_FAST", "SPLASH_COLOR", "DEBUGLINK", "HOSTLINK",
+	"BATTERY_SAVE", "CPS_FAST", "SPLASH_COLOR", "DEBUGLINK", "HOSTLINK", "SIG_TONES",
 ].join(",");
 
 // radioType values reported by area 9. Only measured types are listed: guessing would parse/write with the wrong map.
