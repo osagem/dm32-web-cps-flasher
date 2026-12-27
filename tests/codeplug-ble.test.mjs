@@ -369,6 +369,40 @@ test("bleVersion bounds the whole area 9 read, retries included, and restores th
 	}
 });
 
+test("probeBle asks INFO_CHIP once per connection, even when a radio answers VERSION but not INFO_CHIP", async () => {
+	let chips = 0;
+	const silentChip = {
+		timeout: 20000,
+		s: { clear() {} },
+		async cpsRead() { return area9Reply({ git: "" }); },
+		async version() { return { features: "FM,CPS_FAST" }; },
+		async chip() { chips++; throw new Error("no answer to command 0x1f"); },
+	};
+	const first = await probeBle(silentChip);
+	const second = await probeBle(silentChip);
+	assert.equal(chips, 1, "a silent INFO_CHIP is remembered instead of waiting 2 s on every identify");
+	assert.equal(first.debugLink, true, "VERSION answered, so the debug link is there");
+	assert.equal(first.chip, null);
+	assert.equal(second.chip, null);
+	assert.equal(second.features, "FM,CPS_FAST");
+	assert.equal(silentChip.timeout, 20000);
+
+	let uidCalls = 0;
+	const withChip = {
+		timeout: 20000,
+		s: { clear() {} },
+		async cpsRead() { return area9Reply({ git: "" }); },
+		async version() { return {}; },
+		async chip() { uidCalls++; return { uid: "abc" }; },
+	};
+	assert.equal((await probeBle(withChip)).chip?.uid, "abc");
+	const again = await probeBle(withChip);
+	assert.equal(uidCalls, 1);
+	assert.equal(again.chip?.uid, "abc");
+	assert.equal(again.debugLink, true);
+	assert.equal(withChip.timeout, 20000);
+});
+
 test("a BLE radio without DebugLink identifies over CPS without probing FastLink or STORAGE", async (t) => {
 	const model = empty();
 	model.channels.push(newChannel({ number: 1, name: "Simplex", rxHz: 146520000, txHz: 146520000 }));

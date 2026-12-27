@@ -431,16 +431,22 @@ export async function probeBle(link) {
 		const v = await bleVersion(link);
 		let chip = null;
 		// INFO_CHIP is optional (older firmware): keep a silent radio from stalling the connect for the full timeout.
-		// Like VERSION in bleVersion, skip it once this connection's radio is known to have no debug link.
-		if (link.bleDebugLink !== false) try {
-			const prevTimeout = link.timeout;
-			try {
-				if (Number.isFinite(prevTimeout)) link.timeout = Math.min(prevTimeout, DEBUGLINK_TIMEOUT);
-				chip = await link.chip();
-			} finally {
-				link.timeout = prevTimeout;
-			}
-		} catch { /* older firmware */ }
+		// Like VERSION in bleVersion, skip it once this connection's radio is known to have no debug link; and keep an
+		// answer (even a silent INFO_CHIP) on the link, so a radio that answers VERSION but not INFO_CHIP does not pay
+		// the 2 s cap again on every identify()/who() of the same session.
+		if (link.bleDebugLink !== false) {
+			if (link.bleChip !== undefined) chip = link.bleChip;
+			else try {
+				const prevTimeout = link.timeout;
+				try {
+					if (Number.isFinite(prevTimeout)) link.timeout = Math.min(prevTimeout, DEBUGLINK_TIMEOUT);
+					chip = await link.chip();
+				} finally {
+					link.timeout = prevTimeout;
+				}
+			} catch { /* older firmware */ }
+			link.bleChip = chip ?? null;
+		}
 		// probe.version is the DebugLink VERSION map (programming_locked, cps_read_pin, release, git_time): keep it
 		// flat as link.js probe() does, with the radio info's git as the fallback when DebugLink didn't answer.
 		const debugVersion = v.version || {};
