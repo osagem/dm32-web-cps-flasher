@@ -117,6 +117,24 @@ diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
  		}
  	}
  
+@@ -634,7 +659,16 @@ export class CpsSerial {
+ 	// End the session: the radio reloads the codeplug (C 5) and shows the new channels without a restart
+ 	async finish() {
+ 		if (this.rt950) return this.rt950.finish();
+-		await this.link.cpsClose();
++		// Over a BLE adapter the radio may restart its host link on C 5 without answering: don't let the end of a write
++		// stall for the full 20 s Bluetooth timeout when the codeplug is already written and verified.
++		const prev = this.link.timeout;
++		const cap = this.stream?.isBleAdapter && Number.isFinite(prev) && prev > 4000;
++		if (cap) this.link.timeout = 4000;
++		try {
++			await this.link.cpsClose();
++		} finally {
++			if (cap) this.link.timeout = prev;
++		}
+ 	}
+ 
+ 	async close() {
 diff --git a/static/js/editor/app.js b/static/js/editor/app.js
 --- a/static/js/editor/app.js
 +++ b/static/js/editor/app.js

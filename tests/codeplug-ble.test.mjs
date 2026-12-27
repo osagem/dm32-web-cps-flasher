@@ -505,6 +505,25 @@ test("BLE without the fast protocol reads an RFKV continuation page but refuses 
 	}
 });
 
+test("finish() caps the BLE C 5 reload wait at 4 s and restores the link timeout", async () => {
+	const seen = [];
+	const transport = Object.create(CpsSerial.prototype);
+	transport.stream = { isBleAdapter: true };
+	transport.link = { timeout: 20000, async cpsClose() { seen.push(this.timeout); } };
+	await transport.finish();
+	assert.deepEqual(seen, [4000]);
+	assert.equal(transport.link.timeout, 20000);
+	transport.link = { timeout: 1500, async cpsClose() { seen.push(this.timeout); } };
+	await transport.finish();
+	assert.deepEqual(seen, [4000, 1500], "a shorter link timeout is left alone");
+	assert.equal(transport.link.timeout, 1500);
+	transport.stream = {};
+	transport.link = { timeout: 20000, async cpsClose() { seen.push(this.timeout); } };
+	await transport.finish();
+	assert.deepEqual(seen, [4000, 1500, 20000], "other transports keep the full link timeout");
+	assert.equal(transport.link.timeout, 20000);
+});
+
 // Repo-only metadata checks; the packaged sync stage validates the editor modules without the site shell.
 const statePath = new URL("../data/cps-release.json", import.meta.url);
 if (existsSync(statePath)) {
@@ -531,6 +550,7 @@ if (existsSync(statePath)) {
 		assert.match(transport, /Math\.min\(prevTimeout, 4000\)/);
 		assert.match(transport, /if \(this\.stream\?\.isBleAdapter\) return this\.probe\.chip\?\.uid \?\? null;/);
 		assert.match(transport, /this\.flash = this\.stream\?\.isBleAdapter \? \(p\.flash \?\? null\) : await this\.link\.flashSize\(\);/);
+		assert.match(transport, /const cap = this\.stream\?\.isBleAdapter && Number\.isFinite\(prev\) && prev > 4000;/);
 
 		const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 		const entries = JSON.parse(worker.match(/const PRECACHE = (\[.*?\]);/s)[1]);
