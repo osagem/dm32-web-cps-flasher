@@ -52,6 +52,36 @@ class RosaStage(unittest.TestCase):
                     for name, item in spec["assets"].items():
                         self.assertEqual((copy / "rosa" / spec["version"] / name).read_bytes(), assets[item["id"]])
 
+    def test_download_falls_back_to_upstream_pages_when_gh_fails(self):
+        from unittest import mock
+        sys.path.insert(0, str(FLASHER.parents[1] / "tools"))
+        try:
+            import stage_rt950
+        finally:
+            sys.path.pop(0)
+        with mock.patch.object(stage_rt950.subprocess, "check_output",
+                               side_effect=FileNotFoundError(2, "gh not found")), \
+             mock.patch.object(stage_rt950, "urlopen") as opener:
+            opener.return_value.__enter__.return_value.read.return_value = b"payload"
+            self.assertEqual(stage_rt950.download(123, "en/rosa.ssb-layout", "1.50e"), b"payload")
+        self.assertEqual(opener.call_args.args[0].full_url,
+                         "https://donttellmeimcute.github.io/dm32-web-cps-flasher"
+                         "/flash/rt950/rosa/1.50e/en/rosa.ssb-layout")
+
+    def test_download_uses_the_gh_release_asset_when_available(self):
+        from unittest import mock
+        sys.path.insert(0, str(FLASHER.parents[1] / "tools"))
+        try:
+            import stage_rt950
+        finally:
+            sys.path.pop(0)
+        with mock.patch.object(stage_rt950.subprocess, "check_output", return_value=b"asset") as gh, \
+             mock.patch.object(stage_rt950, "urlopen") as opener:
+            self.assertEqual(stage_rt950.download(123, "en/rosa.ssb-layout", "1.50e"), b"asset")
+        opener.assert_not_called()
+        self.assertIn("repos/donttellmeimcute/dm32-web-cps-flasher/releases/assets/123",
+                      gh.call_args.args[0][-1])
+
     def test_release_metadata(self):
         spec = json.loads((FLASHER / "edition.json").read_text(encoding="utf8"))
         self.assertEqual(spec["version"], RELEASE.name)

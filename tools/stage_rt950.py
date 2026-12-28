@@ -6,19 +6,31 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from urllib.request import Request, urlopen
 
 REPO = "donttellmeimcute/dm32-web-cps-flasher"
+UPSTREAM_SITE = "https://donttellmeimcute.github.io/dm32-web-cps-flasher"
 
 
-def download(asset_id):
+def download(asset_id, name, version):
     # The workflow token stays with gh. No token or API response headers go to Pages.
-    return subprocess.check_output([
-        "gh", "api", "-H", "Accept: application/octet-stream",
-        f"repos/{REPO}/releases/assets/{asset_id}",
-    ], timeout=60)
+    try:
+        return subprocess.check_output([
+            "gh", "api", "-H", "Accept: application/octet-stream",
+            f"repos/{REPO}/releases/assets/{asset_id}",
+        ], timeout=60, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        # A fork's token cannot read the upstream release assets through the API. The
+        # upstream Pages site publishes the same staged files, and the SHA-256 check
+        # below still gates every byte against edition.json and rosa.js.
+        url = f"{UPSTREAM_SITE}/flash/rt950/rosa/{version}/{name}"
+        print(f"Release asset {asset_id} is not readable here ({exc}); fetching {url}")
+        request = Request(url, headers={"User-Agent": "dm32-web-cps-flasher"})
+        with urlopen(request, timeout=180) as response:
+            return response.read()
 
 
-def stage(site, fetch=download):
+def stage(site, fetch=None):
     app = site / "flash/rt950"
     spec = json.loads((app / "edition.json").read_text(encoding="utf8"))
     version = spec["version"]
@@ -40,7 +52,7 @@ def stage(site, fetch=download):
     for name, item in spec["assets"].items():
         if not isinstance(item["id"], int) or item["id"] <= 0:
             raise ValueError("Invalid asset ID")
-        data = fetch(item["id"])
+        data = fetch(item["id"]) if fetch is not None else download(item["id"], name, version)
         digest = sha256(data).hexdigest()
         if digest != item["sha256"] or digest not in adapter:
             raise ValueError(f"RT-950 checksum mismatch: {name}")
