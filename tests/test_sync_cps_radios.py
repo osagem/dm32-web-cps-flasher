@@ -24,9 +24,10 @@ def site(phase2):
 
 class EditorStaging(unittest.TestCase):
     def test_flasher_asset_checks_run_on_the_assembled_site(self):
-        # The standalone editor archive has no flash/ directory.
+        # The standalone editor archive has no flash/ directory or release record.
         for test in (ROOT / "tests").glob("*.test.mjs"):
-            if "../flash/" in test.read_text(encoding="utf-8"):
+            text = test.read_text(encoding="utf-8")
+            if any(ref in text for ref in ("../flash/", "../data/cps-release.json")):
                 with self.subTest(test=test.name):
                     self.assertIn(test.name, sync_cps.SITE_ONLY_TESTS)
 
