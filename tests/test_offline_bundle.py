@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+"""The standalone BLE offline page and the offline bundle stay in step."""
+from pathlib import Path
+import unittest
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class OfflineBundle(unittest.TestCase):
+    def test_en_ble_page_is_the_bundled_english_editor(self):
+        with ZipFile(ROOT / "downloads/dm32-codeplug-editor-offline.zip") as archive:
+            bundled = archive.read("codeplug-editor-en.html")
+            readme = archive.read("LEEME-README.txt").decode("utf-8")
+        self.assertEqual((ROOT / "downloads/codeplug-editor-en-ble.html").read_bytes(), bundled)
+        self.assertIn(b"BleStream", bundled)
+        self.assertIn("https://osagem.github.io/dm32-web-cps-flasher/", readme)
+        self.assertNotIn("donttellmeimcute.github.io", readme)
+
+
+if __name__ == "__main__":
+    unittest.main()
