@@ -181,13 +181,13 @@ ES  Abre codeplug-editor-es.html con cualquier navegador moderno (doble clic, si
     Edita canales, zonas, contactos, listas y ajustes, importa/exporta CSV y YAML de qdmr, y guarda el
     codeplug como .bin para escribirlo luego en la radio. Para transferencias por USB o Bluetooth usa
     el sitio con un navegador compatible; la app instalada también permite USB:
-    https://donttellmeimcute.github.io/dm32-web-cps-flasher/
+    https://osagem.github.io/dm32-web-cps-flasher/
 
 EN  Open codeplug-editor-en.html in any modern browser (double click, no server, no connection).
     Edit channels, zones, contacts, lists and settings, import/export CSV and qdmr YAML, and save the
     codeplug as .bin to write to the radio later. For USB or Bluetooth transfers use the site in a
     supported browser; the installed app also supports USB:
-    https://donttellmeimcute.github.io/dm32-web-cps-flasher/
+    https://osagem.github.io/dm32-web-cps-flasher/
 """
 
 
