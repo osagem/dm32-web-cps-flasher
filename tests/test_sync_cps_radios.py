@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""The board definition check of tools/sync_cps.py against the Phase 2 preset p25_data.py adds to the site."""
+"""Board definitions and site dependencies used when installing the packaged editor."""
 import copy
 import json
 import sys
@@ -20,6 +20,15 @@ def site(phase2):
         dm32["support"] += sync_cps.PHASE2_NOTE
         dm36["config"]["p25-phase2"] = ["DMR", "P25_PHASE2"]
     return {"planned": [], "radios": [dm32, dm36]}
+
+
+class EditorStaging(unittest.TestCase):
+    def test_flasher_asset_checks_run_on_the_assembled_site(self):
+        # The standalone editor archive has no flash/ directory.
+        for test in (ROOT / "tests").glob("*.test.mjs"):
+            if "../flash/" in test.read_text(encoding="utf-8"):
+                with self.subTest(test=test.name):
+                    self.assertIn(test.name, sync_cps.SITE_ONLY_TESTS)
 
 
 class EditorRadios(unittest.TestCase):

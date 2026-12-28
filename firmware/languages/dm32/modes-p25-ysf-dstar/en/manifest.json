@@ -2,18 +2,18 @@
  "format": "rfoundry-release/1",
  "board": "dm32",
  "board_name": "Baofeng DM-32UV",
- "version": "2026.12.25-7b872bbf",
- "git": "7b872bbf",
- "git_full": "7b872bbf57ae1758d4d7428fba32ac4bd0856bc3",
+ "version": "2026.12.28-db37f35e",
+ "git": "db37f35e",
+ "git_full": "db37f35e3feda85c93b06358c44b4d0dfdefdbb3",
  "image": {
   "file": "dm32-modes-p25-ysf-dstar-en.bin",
-  "size": 749612,
-  "sha256": "25a5b0d9f70327ce0573b3f21d7fc0b4c3f8436f0cea81be142a81481dd0e2be"
+  "size": 751048,
+  "sha256": "d7f8901848b0156d94aab3ca48ccd0ec928f6772650486d7ed6bf23a84de635f"
  },
  "ranges": [
   {
    "addr": "0x0300C000",
-   "size": 749612
+   "size": 751048
   }
  ],
  "sectors": [
@@ -37,7 +37,7 @@
  "toolchain": "csky-elf-gcc (GCC) 14.3.0",
  "variant": "modes-p25-ysf-dstar",
  "language": "en",
- "git_time": 1798221835,
- "base_sha256": "075556124f2ca20a6ef7f2affa28d91c4002d86095aae7cf5047c0e0ac30ef08",
+ "git_time": 1798433914,
+ "base_sha256": "da9dfb60dac54e0652760abf9f07eb7115f1d4542d03f782aa83bb5b07ad5e67",
  "off": "AIR_RX_ADAPT,USB_SERIAL_REQUEST,VOICE_CAPTURE,ZONE_SHARE,NET_HTTP,NET_HTTP_GZIP,NET_WEBCTL,NET_RIGCTL,NET_APRSIS,NET_USRP,SNMP,SFR,SFR_DUALPATH_RX,SFR_CWID,HOTSPOT_SPLIT,DIAG,BACKLIGHT_TEST,VIBRATE,NXDN,NXDN_SCRAMBLER,M17,AIR_RAW,M17_HIFI_DEC,UI_BUBBLE_FONT,SATELLITE_TLE,HOTSPOT_M17"
 }

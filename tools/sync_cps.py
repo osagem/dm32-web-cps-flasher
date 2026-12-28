@@ -23,7 +23,8 @@ SITE_ONLY_TESTS = (
     "satellite-sync.test.mjs", "custom-modes.test.mjs",
     "phase2-flasher.test.mjs", "extended-radio.test.mjs", "backup-and-cable.test.mjs",
     "backup-recovery.test.mjs", "loader-entry.test.mjs",
-    "ic705.test.mjs", "tetra-flasher.test.mjs", "tetratables.test.mjs",
+    "ic705.test.mjs", "rt950-cps.test.mjs", "rt950-voice.test.mjs",
+    "tetra-flasher.test.mjs", "tetratables.test.mjs",
 )
 CATALOG = re.compile(r'(<script type="application/json" id="i18n">)(.*?)(</script>)', re.S)
 ENTRY = re.compile(r'(<script type="module" src="(?:\.\./)+)static/(?:cps/[a-f0-9]{64}/)?js/editor/app\.js(?:\?v=[^"]+)?("></script>)')

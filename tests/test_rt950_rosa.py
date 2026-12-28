@@ -87,8 +87,8 @@ class RosaStage(unittest.TestCase):
         self.assertEqual(spec["version"], RELEASE.name)
         js = (FLASHER / "rosa.js").read_text(encoding="utf8")
         html = (FLASHER / "index.html").read_text(encoding="utf8")
-        self.assertIn("Rosa 1.50e UWV1", html)
-        self.assertIn("rosa150e-uwv1", html)
+        self.assertIn("Rosa 1.50e UDN6", html)
+        self.assertIn("rosa150e-udn6", html)
         self.assertIn('id="voice-download"', html)
         self.assertIn('accept=".zip,.bin"', html)
         self.assertIn('id="voice-status"', html)
@@ -96,11 +96,14 @@ class RosaStage(unittest.TestCase):
         self.assertIn("await fromArchive(input)", js)
         self.assertIn("YSF VW improves receive timing", html)
         self.assertIn("430/432 MHz", html)
-        self.assertIn("YSF DN and saved channels are unchanged", html)
+        self.assertIn("active VFO or selected zone", html)
+        self.assertIn("Scanning pauses when squelch opens", html)
+        self.assertIn("YSF DN reduces background noise", html)
         app = (FLASHER / "app.js").read_text(encoding="utf8")
-        self.assertIn("Rosa 1.50e UWV1", app)
-        self.assertIn("rosa.js?v=rosa150e-uwv1", app)
-        self.assertIn("app.js?v=rosa150e-uwv1", html)
+        self.assertIn("Rosa 1.50e UDN6", app)
+        self.assertIn("rosa.js?v=rosa150e-udn6", app)
+        self.assertIn("app.js?v=rosa150e-udn6", html)
+        self.assertIn("VFO activo o la zona seleccionada", app)
         self.assertIn("YSF VW mejora la sincronización", app)
         self.assertIn("P25 spreads voice encoding", html)
         self.assertIn("NXDN48 and NXDN96", html)
@@ -128,12 +131,12 @@ class RosaStage(unittest.TestCase):
 @unittest.skipUnless(RELEASE.exists(), "Binary checks run in the staged Pages artifact")
 class RosaRelease(unittest.TestCase):
     def test_release_pair(self):
-        self.check_release(RELEASE, "RT950-Pro-Rosa-1.50e.btf", "Fuentes-Rosa-1.50e.zip", 505,
-                           "8e643f2eac628ecc274372665de8228ddcef841c99e12d4ef16a6779bda466da",
-                           "76fcc54102ce11073f71b39a2badf5da157f5b97e733f06fc6724b7afeb29fee")
-        self.check_release(RELEASE / "en", "RT950-Pro-Rosa-1.50e-en.btf", "Fuentes-Rosa-1.50e.zip", 504,
-                           "db5a5b5e2f1530d57a19e4cb5330fe1bee93f9a66f3392b1724d8a2fc461ac49",
-                           "76fcc54102ce11073f71b39a2badf5da157f5b97e733f06fc6724b7afeb29fee")
+        self.check_release(RELEASE, "RT950-Pro-Rosa-1.50e.btf", "Fuentes-Rosa-1.50e.zip", 521,
+                           "8b7a97c407e04c95a258571e25f179c4cbc6179c33d422c6e09091a63392729f",
+                           "9c3c52809abdc565f708150e682ae673ff732e292b5367058552a9ab3c854894")
+        self.check_release(RELEASE / "en", "RT950-Pro-Rosa-1.50e-en.btf", "Fuentes-Rosa-1.50e.zip", 520,
+                           "bdb8c867f395e135e82ce8ae11dcf9e7eb85119d253eebfa13a2dc1ddde4c1b5",
+                           "9c3c52809abdc565f708150e682ae673ff732e292b5367058552a9ab3c854894")
         html = (FLASHER / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="rosa/Fuentes-Rosa-1.50e.zip"', html)
         for field in ("ssb-file", "firmware-language", "rosa-language"):
@@ -145,7 +148,7 @@ class RosaRelease(unittest.TestCase):
         self.assertEqual(len(data), blocks * 1024)
         self.assertEqual(data[992:1004], b"RT-950      ")
         suffix = b"-en" if directory.name == "en" else b""
-        self.assertEqual(data.count(b"git=rosa-1.50e-UWV1" + suffix + b"\n"), 1)
+        self.assertEqual(data.count(b"git=rosa-1.50e-UDN6" + suffix + b"\n"), 1)
         self.assertEqual(sha256(data).hexdigest(), digest)
         adapter = (FLASHER / "rosa.js").read_text(encoding="utf-8")
         for field in (image, source, digest):
@@ -156,7 +159,7 @@ class RosaRelease(unittest.TestCase):
         self.assertEqual(sha256((RELEASE.parent / source).read_bytes()).hexdigest(), source_digest)
         with ZipFile(RELEASE.parent / source) as z:
             self.assertIn("Rosa-1.50e/src/app/rosa_tiles.inc", z.namelist())
-            self.assertIn(b"git=rosa-1.50e-UWV1", z.read("Rosa-1.50e/src/app/rt950_cps.c"))
+            self.assertIn(b"git=rosa-1.50e-UDN6", z.read("Rosa-1.50e/src/app/rt950_cps.c"))
             if directory.name == "en":
                 self.assertIn("Rosa-1.50e/include/app/rosa_language.h", z.namelist())
                 self.assertIn(b"ROSA_LANG=en", z.read("Rosa-1.50e/README.md"))
@@ -180,8 +183,8 @@ class RosaRelease(unittest.TestCase):
                 self.assertNotIn(".git", Path(name).parts)
 
     def test_layout_excludes_the_owner_slot(self):
-        self.check_layout(RELEASE, 521, "969f6ba34bf9b0362983b415eaea3e9d582dc88ef0e2253b22f35b5cfcec4d40")
-        self.check_layout(RELEASE / "en", 520, "bde2437d0310f8fe55a0102fbe55ccc73529d44b090e0998c20bb03bc7e1136a")
+        self.check_layout(RELEASE, 537, "2b9e6c3fd36f5738b6045e89228da763b6210239d5888343c972584807f2c675")
+        self.check_layout(RELEASE / "en", 536, "2178e9fa5052b670ab2676eaf354689dd86b5219a305b3ca33edcb8fefb2f5f6")
 
     def check_layout(self, directory, blocks, digest):
         data = (directory / "rosa.ssb-layout").read_bytes()

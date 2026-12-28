@@ -9,3 +9,5 @@ Refresh DM-32UV Full e0cece6c with Satellite TLE and validate the web presets on
 Sync DM-32UV d558a621 with the NXDN scrambler fix and run extended radio checks on the assembled flasher.
 
 Refresh the latest complete DM32 release after testing IC-705 and TETRA in the assembled flasher.
+
+Sync DM-32UV db37f35e with large Bubble menus and run RT-950 checks on the assembled site.

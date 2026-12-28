@@ -181,10 +181,13 @@ def font(code, labels):
     return chars, pixels
 
 
-def set_language(tree, code):
+def set_language(tree, code, *, board='dm32'):
     ui = tree / 'core/ui'
     prepare(tree)
-    dm32_ui_stack(tree, code)
+    # The DM32 custom builder and catalog checker use the two-argument form.
+    # Other boards ship the same source tree, including an unused DM32 header.
+    if board == 'dm32':
+        dm32_ui_stack(tree, code)
     shutil.copyfile(HERE / 'radio_locale.py', tree / 'tools/radio_locale.py')
     messages = {} if code == 'en' else json.loads((HERE / f'{code}.json').read_text(encoding='utf-8'))
     chars, bits = font(code, [*messages.values(), NAMES[code]])

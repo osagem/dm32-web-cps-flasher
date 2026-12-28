@@ -99,7 +99,7 @@ def compile_release(tree, output, row, base, cross, jobs, languages):
     cmd += switches(tree, cmd, base)
     for code in languages:
         print('Building', board, preset, code, flush=True)
-        set_language(tree, code)
+        set_language(tree, code, board=hardware)
         subprocess.run([*cmd,'all','stack-check'], cwd=tree, check=True)
         binary, = (tree / build).glob('rfoundry_*_install.bin' if hardware == 'db25d' else 'rfoundry_*.bin')
         folder = output / board / preset / code

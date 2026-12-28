@@ -2,18 +2,18 @@
  "format": "rfoundry-release/1",
  "board": "dm36",
  "board_name": "Baofeng DM-36",
- "version": "bringup-218edf73",
- "git": "218edf73",
- "git_full": "218edf73d681f2a6ba6a1ae07b0dfd05fa9dd3d6",
+ "version": "bringup-e26ca345",
+ "git": "e26ca345",
+ "git_full": "e26ca34599dec57aa07f8861ec566f76a635a2a0",
  "image": {
   "file": "dm36-full-ja.bin",
-  "size": 829060,
-  "sha256": "6eb3fd074193fedcad2da3d01918982e41c416612770ffb01231841706f7694c"
+  "size": 830832,
+  "sha256": "741f6526456d78a33a33c003fdbfd5c4413722ebb9f0ec21f61462b3e4bdde8f"
  },
  "ranges": [
   {
    "addr": "0x0300C000",
-   "size": 829060
+   "size": 830832
   }
  ],
  "sectors": [
@@ -37,7 +37,7 @@
  "toolchain": "csky-elf-gcc (GCC) 14.2.0",
  "variant": "full",
  "language": "ja",
- "git_time": 1798076104,
- "base_sha256": "ca9788c3529abf478397d96e18477e26d9f578808a01acdd85aaddc6b30c4cd3",
+ "git_time": 1798432257,
+ "base_sha256": "df48a755278c50e208cecf8e97aebecafb07b60aa1573280701cdf8f44e0b935",
  "off": "USB_SERIAL_REQUEST,VOICE_CAPTURE,ZONE_SHARE,NET_HTTP,NET_HTTP_GZIP,NET_WEBCTL,NET_RIGCTL,NET_APRSIS,SNMP,SFR,SFR_DUALPATH_RX,SFR_CWID,HOTSPOT_SPLIT,DIAG,BACKLIGHT_TEST,GPS_UTM,AIR_RAW,SATELLITE_TLE"
 }

@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT/'tools/languages'))
 from build import NAMES, read, write
 from install_dm32 import install
 from prepare_release import stage
-from radio_locale import dm32_ui_stack, encoded, font, substitute
+from radio_locale import dm32_ui_stack, encoded, font, set_language, substitute
 
 
 class ReceiveLabels(unittest.TestCase):
@@ -45,6 +45,22 @@ class ReceiveLabels(unittest.TestCase):
 
 
 class LocalizedStack(unittest.TestCase):
+    def test_dm36_fonts_leave_the_inactive_dm32_board_alone(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('radio_locale.prepare'):
+            tree = Path(tmp)
+            (tree/'tools').mkdir()
+            (tree/'core/ui').mkdir(parents=True)
+            header = tree/'boards/dm32/freertos_board.h'
+            header.parent.mkdir(parents=True)
+            original = ('#if CONFIG_P25 && CONFIG_NXDN && CONFIG_YSF\n'
+                        '#define configTOTAL_HEAP_SIZE\t(32 * 1024 + 512)\n#else\n#endif\n')
+            header.write_text(original)
+            for code in ('ru', 'ja', 'ko', 'en'):
+                with self.subTest(code=code):
+                    set_language(tree, code, board='dm36')
+                    self.assertEqual(header.read_text(), original)
+                    self.assertEqual(read(tree/'tools/strings.json')['language'], code)
+
     def test_dm32_wide_fonts_grow_the_ui_stack_and_heap_together(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
