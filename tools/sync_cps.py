@@ -21,6 +21,7 @@ PHASE2_NOTE = " The P25 Phase 2 preset adds experimental TDMA reception on P25T 
 SITE_ONLY_TESTS = (
     "dstar-editor.test.mjs", "signal-tools.test.mjs",
     "satellite-sync.test.mjs", "custom-modes.test.mjs", "codeplug-ble.test.mjs",
+    "bluetooth-flasher.test.mjs",
     "phase2-flasher.test.mjs", "extended-radio.test.mjs", "backup-and-cable.test.mjs",
     "backup-recovery.test.mjs", "loader-entry.test.mjs",
     "ic705.test.mjs", "rt950-cps.test.mjs", "rt950-voice.test.mjs",
