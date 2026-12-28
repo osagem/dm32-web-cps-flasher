@@ -19,7 +19,7 @@ def download(asset_id, name, version):
             "gh", "api", "-H", "Accept: application/octet-stream",
             f"repos/{REPO}/releases/assets/{asset_id}",
         ], timeout=60, stderr=subprocess.DEVNULL)
-    except (OSError, subprocess.CalledProcessError) as exc:
+    except (OSError, subprocess.SubprocessError) as exc:
         # A fork's token cannot read the upstream release assets through the API. The
         # upstream Pages site publishes the same staged files, and the SHA-256 check
         # below still gates every byte against edition.json and rosa.js.

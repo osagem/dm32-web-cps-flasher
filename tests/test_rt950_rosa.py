@@ -59,14 +59,17 @@ class RosaStage(unittest.TestCase):
             import stage_rt950
         finally:
             sys.path.pop(0)
-        with mock.patch.object(stage_rt950.subprocess, "check_output",
-                               side_effect=FileNotFoundError(2, "gh not found")), \
-             mock.patch.object(stage_rt950, "urlopen") as opener:
-            opener.return_value.__enter__.return_value.read.return_value = b"payload"
-            self.assertEqual(stage_rt950.download(123, "en/rosa.ssb-layout", "1.50e"), b"payload")
-        self.assertEqual(opener.call_args.args[0].full_url,
-                         "https://donttellmeimcute.github.io/dm32-web-cps-flasher"
-                         "/flash/rt950/rosa/1.50e/en/rosa.ssb-layout")
+        for error in (FileNotFoundError(2, "gh not found"),
+                      stage_rt950.subprocess.TimeoutExpired(["gh", "api"], 60),
+                      stage_rt950.subprocess.CalledProcessError(1, ["gh", "api"])):
+            with self.subTest(error=type(error).__name__), \
+                 mock.patch.object(stage_rt950.subprocess, "check_output", side_effect=error), \
+                 mock.patch.object(stage_rt950, "urlopen") as opener:
+                opener.return_value.__enter__.return_value.read.return_value = b"payload"
+                self.assertEqual(stage_rt950.download(123, "en/rosa.ssb-layout", "1.50e"), b"payload")
+            self.assertEqual(opener.call_args.args[0].full_url,
+                             "https://donttellmeimcute.github.io/dm32-web-cps-flasher"
+                             "/flash/rt950/rosa/1.50e/en/rosa.ssb-layout")
 
     def test_download_uses_the_gh_release_asset_when_available(self):
         from unittest import mock
