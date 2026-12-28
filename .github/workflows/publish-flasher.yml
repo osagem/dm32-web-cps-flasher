@@ -43,6 +43,8 @@ jobs:
           python3 -m unittest discover -s tests -p test_phase2_sync.py
           python3 -m unittest discover -s tests -p test_sync_cps_radios.py
           python3 -m unittest discover -s tests -p test_rt950_overlay.py
+          python3 -m unittest discover -s tests -p test_serve_flasher_tle.py
+          python3 -m unittest discover -s tests -p test_offline_bundle.py
           python3 generator/test_p25_data.py
       - name: Sync and verify experimental releases
         env:

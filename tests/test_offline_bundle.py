@@ -17,6 +17,11 @@ class OfflineBundle(unittest.TestCase):
         self.assertIn("https://osagem.github.io/dm32-web-cps-flasher/", readme)
         self.assertNotIn("donttellmeimcute.github.io", readme)
 
+    def test_publish_check_runs_the_fork_tests(self):
+        workflow = (ROOT / ".github/workflows/publish-flasher.yml").read_text(encoding="utf-8")
+        for pattern in ("test_serve_flasher_tle.py", "test_offline_bundle.py"):
+            self.assertIn(f"-p {pattern}", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
