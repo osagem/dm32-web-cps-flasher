@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT
 """The standalone BLE offline page and the offline bundle stay in step."""
 from pathlib import Path
+import sys
 import unittest
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import offline_zip  # noqa: E402
 
 
 class OfflineBundle(unittest.TestCase):
@@ -21,6 +24,18 @@ class OfflineBundle(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/publish-flasher.yml").read_text(encoding="utf-8")
         for pattern in ("test_serve_flasher_tle.py", "test_offline_bundle.py"):
             self.assertIn(f"-p {pattern}", workflow)
+
+    def test_bundle_matches_a_fresh_render(self):
+        # Merging a new editor without rebuilding the bundle leaves both bundled pages stale together; render them
+        # from the checked-in site and compare, so the offline copy always carries the current editor (BLE included).
+        with ZipFile(ROOT / "downloads/dm32-codeplug-editor-offline.zip") as archive:
+            entries = {name: archive.read(name).decode("utf-8") for name in archive.namelist()}
+        self.assertEqual(entries["LEEME-README.txt"], offline_zip.README)
+        for lang in ("es", "en"):
+            fresh = offline_zip.page(lang)
+            self.assertEqual(entries[f"codeplug-editor-{lang}.html"], fresh, lang)
+            self.assertIn("BleStream", fresh, lang)
+            self.assertIn("editor.dm32.options", fresh, lang)
 
     def test_publish_runs_the_editor_and_ble_tests(self):
         workflow = (ROOT / ".github/workflows/publish-flasher.yml").read_text(encoding="utf-8")
