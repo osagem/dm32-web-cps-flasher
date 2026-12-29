@@ -22,7 +22,7 @@ class OfflineBundle(unittest.TestCase):
 
     def test_publish_check_runs_the_fork_tests(self):
         workflow = (ROOT / ".github/workflows/publish-flasher.yml").read_text(encoding="utf-8")
-        for pattern in ("test_serve_flasher_tle.py", "test_offline_bundle.py"):
+        for pattern in ("test_serve_flasher_tle.py", "test_offline_bundle.py", "test_pwa_precache.py"):
             self.assertIn(f"-p {pattern}", workflow)
 
     def test_publish_deploy_verifies_the_ble_editor(self):
