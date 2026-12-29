@@ -28,6 +28,12 @@ class OfflineBundle(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/sync-firmware.yml").read_text(encoding="utf-8")
         self.assertIn("downloads/codeplug-editor-en-ble.html", workflow)
 
+    def test_bundle_entries_have_fixed_timestamps(self):
+        with ZipFile(ROOT / "downloads/dm32-codeplug-editor-offline.zip") as archive:
+            for info in archive.infolist():
+                with self.subTest(entry=info.filename):
+                    self.assertEqual(info.date_time, (2026, 1, 1, 0, 0, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

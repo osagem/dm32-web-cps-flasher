@@ -191,15 +191,25 @@ EN  Open codeplug-editor-en.html in any modern browser (double click, no server,
 """
 
 
+ZIP_TIME = (2026, 1, 1, 0, 0, 0)
+
+
+def add(archive, name, text):
+    # Fixed timestamps keep the bundle byte-for-byte reproducible when its contents do not change.
+    info = zipfile.ZipInfo(name, date_time=ZIP_TIME)
+    info.compress_type = zipfile.ZIP_DEFLATED
+    archive.writestr(info, text)
+
+
 if __name__ == "__main__":
     out = ROOT / "downloads/dm32-codeplug-editor-offline.zip"
     standalone = ROOT / "downloads/codeplug-editor-en-ble.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("LEEME-README.txt", README)
+        add(z, "LEEME-README.txt", README)
         for lang in ("es", "en"):
             html = page(lang)
-            z.writestr(f"codeplug-editor-{lang}.html", html)
+            add(z, f"codeplug-editor-{lang}.html", html)
             if lang == "en":
                 standalone.write_bytes(html.encode("utf-8"))
             print(f"codeplug-editor-{lang}.html: {len(html)} bytes")
