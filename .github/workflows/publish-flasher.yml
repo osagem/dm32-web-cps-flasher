@@ -49,6 +49,7 @@ jobs:
           python3 -m unittest discover -s tests -p test_pwa_precache.py
           python3 -m unittest discover -s tests -p test_radio_locale.py
           python3 -m unittest discover -s tests -p test_readme_version.py
+          python3 -m unittest discover -s tests -p test_site_metadata.py
           python3 generator/test_p25_data.py
       - name: Sync and verify experimental releases
         env:
