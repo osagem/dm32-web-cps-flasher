@@ -1,2 +1,7 @@
 # Fetched from AMSAT at publish time and refreshed live by tools/serve_flasher.py.
 data/amsat-tle.txt
+__pycache__/
+*.pyc
+/tmp*/
+/cps-bluetooth-*/
+.DS_Store
