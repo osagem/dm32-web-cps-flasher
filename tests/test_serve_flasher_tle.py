@@ -107,6 +107,16 @@ class ServeFlasherTleTest(unittest.TestCase):
         status, _, body = self.get("/index.html")
         self.assertEqual((status, body), (200, "ok"))
 
+    def test_head_fetches_like_get_without_a_body(self):
+        request = urllib.request.Request(self.base + "/data/amsat-tle.txt", method="HEAD")
+        with urllib.request.urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers["Content-Length"], str(len(BULLETIN.encode("utf-8"))))
+            self.assertTrue(response.headers["Content-Type"].startswith("text/plain"))
+            self.assertEqual(response.read(), b"")
+        self.assertEqual(self.cache.read_text(encoding="utf-8"), BULLETIN)
+        self.assertEqual(Upstream.hits, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

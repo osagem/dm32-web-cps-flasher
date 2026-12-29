@@ -55,7 +55,13 @@ class LocalSite(SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
-    def send_tle(self):
+    def do_HEAD(self):
+        if urlsplit(self.path).path == AMSAT_TLE_ROUTE:
+            self.send_tle(head_only=True)
+            return
+        super().do_HEAD()
+
+    def send_tle(self, head_only=False):
         try:
             text = fetch_tle(self.tle_url)
             if not looks_like_tle(text):
@@ -65,14 +71,14 @@ class LocalSite(SimpleHTTPRequestHandler):
                   file=sys.stderr, flush=True)
         else:
             self.store_tle(text)
-            self.send_text(200, text)
+            self.send_text(200, text, head_only)
             return
         try:
             cached = self.tle_cache.read_text(encoding='utf-8')
         except OSError:
             self.send_error(404, 'AMSAT bulletin is unavailable and no cached copy exists')
             return
-        self.send_text(200, cached)
+        self.send_text(200, cached, head_only)
 
     def store_tle(self, text):
         directory = self.tle_cache.parent
@@ -94,14 +100,15 @@ class LocalSite(SimpleHTTPRequestHandler):
                 except OSError:
                     pass
 
-    def send_text(self, status, text):
+    def send_text(self, status, text, head_only=False):
         body = text.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'text/plain; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
-        self.wfile.write(body)
+        if not head_only:
+            self.wfile.write(body)
 
 
 def launch(url):
