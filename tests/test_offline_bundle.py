@@ -72,6 +72,8 @@ class OfflineBundle(unittest.TestCase):
         self.assertIn("downloads/codeplug-editor-en-ble.html", script)
         workflow = (ROOT / ".github/workflows/sync-firmware.yml").read_text(encoding="utf-8")
         self.assertIn("downloads/codeplug-editor-en-ble.html", workflow)
+        for pattern in ("test_offline_bundle.py", "test_pwa_precache.py"):
+            self.assertIn(f"-p {pattern}", workflow)
 
     def test_bundle_entries_have_fixed_timestamps(self):
         with ZipFile(ROOT / "downloads/dm32-codeplug-editor-offline.zip") as archive:

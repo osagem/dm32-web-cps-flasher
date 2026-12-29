@@ -138,6 +138,8 @@ jobs:
           python3 tools/sync_cps.py "$RUNNER_TEMP/fw/dm32-codeplug-editor.zip" "$VERSION" "$CPS_DIGEST"
           python3 tools/offline_zip.py
           python3 tools/make_pwa.py --worker-only
+          python3 -m unittest discover -s tests -p test_offline_bundle.py
+          python3 -m unittest discover -s tests -p test_pwa_precache.py
           git add -A firmware/dm32 firmware/languages/dm32 data/firmware-languages.json data/releases.json data/features.json data/radios.json data/cps-release.json static/cps sw.js downloads/dm32-codeplug-editor-offline.zip downloads/codeplug-editor-en-ble.html
           git add -u -- "*.html"
           git -c user.name=donttellmeimcute -c user.email=24362190+donttellmeimcute@users.noreply.github.com \
