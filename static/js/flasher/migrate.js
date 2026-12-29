@@ -5,8 +5,8 @@
 // (data/flash-boards.json: board calibration.area): the install converts the read its check step took
 // (codeplug/stock_baofeng.js) and writes it through the codeplug interface (writeConverted).
 
-import { CODEPLUG_SPAN } from "./backup.js?v=24b1a81d72";
-import { codeplugSectors } from "./restore.js?v=ae3b1d6f12";
+import { CODEPLUG_SPAN } from "./backup.js?v=a66d5a2bce";
+import { codeplugSectors } from "./restore.js?v=bfaca3bf1c";
 import { classify } from "../codeplug/detect.js?v=d688c70087";
 import { empty, encode, decode } from "../codeplug/model.js?v=8d76cfdc66";
 import { CodeplugImage } from "../codeplug/image.js?v=2a70261a72";

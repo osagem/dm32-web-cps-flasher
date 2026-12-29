@@ -18,7 +18,7 @@
 
 import { concat, crc32, sha256, u32le, le32, startsWith } from "./bytes.js?v=b13dcbcbc9";
 import { byCodeSha, checkWords, moveTables } from "./codecmap.js?v=4a3e960365";
-import { ECC } from "./stub.js?v=1575d7e48b";
+import { ECC } from "./stub.js?v=c5c3d52156";
 
 // code: as stockfw.js StockError's, for the page's explanation (explain.js) and the error report; "image" is a
 // RadioFoundry image the codec slot can't take (the user's own build), not a vendor file

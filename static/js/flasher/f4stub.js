@@ -16,7 +16,7 @@
 // in DFU at power-on, so an update cut short leaves a radio the bootloader route finishes.
 
 import { be32, concat, crc32, equal, fromHex, sleep, toHex, u32le } from "./bytes.js?v=b13dcbcbc9";
-import { FrameError, OK, Stub, StubError, unpack } from "./stub.js?v=1575d7e48b";
+import { FrameError, OK, Stub, StubError, unpack } from "./stub.js?v=c5c3d52156";
 import * as protect from "./protect.js?v=1c1112e912";
 
 export const BLOCK = 4096, FLASH_BASE = 0x08000000, APP_BASE = 0x0800C000, STUB_RUN = 0x20000000;

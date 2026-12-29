@@ -82,3 +82,19 @@ test("a corrupted short SPI reply with a valid frame checksum cannot complete th
 	await assert.rejects(stub.dump("q128", start, end), /0x1c6000: no clean read.*smaller SPI reads failed.*radio's CRC/);
 	assert.equal(fake.writes, 0);
 });
+
+test("BLE reads request one sector at a time so the transparent adapter is not flooded", async (t) => {
+	const fake = new FakeC7000({ progmem: new Uint8Array(0x100000), speed: 200 });
+	fake.state = "stub";
+	fake.stream.isBleAdapter = true;
+	const requests = [];
+	const write = fake.stream.write.bind(fake.stream);
+	fake.stream.write = async (frame) => {
+		if (frame[1] === 0x09) requests.push(frame[16]);
+		await write(frame);
+	};
+	t.after(() => fake.stop());
+	const stub = new Stub(fake.stream, { retries: 1 });
+	await stub.dump("q128", start, end);
+	assert.deepEqual(requests, [1, 1, 1, 1]);
+});

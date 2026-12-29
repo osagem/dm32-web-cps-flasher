@@ -20,25 +20,25 @@ import { h, t, notice, button, panel, progressBar, logBox, download, filePicker,
 import { hex, sha256, sleep } from "./bytes.js?v=b13dcbcbc9";
 import { SerialStream, Link, CableError, probe, serialSupported, serialApi, knownRadioPort, grantedPorts, serialChooserOptions } from "./link.js?v=ab8ab4c72f";
 import { BleStream, bluetoothSupported } from "./ble.js?v=96ec84d809";
-import { Stub, stubImages, univForBoard, StubError, DONE_LED, MEM, ROM_REPEAT, hasRomFlag } from "./stub.js?v=1575d7e48b";
-import * as c7 from "./c7000.js?v=9159bf442b";
-import { openVendorFile, describe as describeVendorFile, analysisCandidate, whyNot } from "./vendorfile.js?v=8d80421c4b";
+import { Stub, stubImages, univForBoard, StubError, DONE_LED, MEM, ROM_REPEAT, hasRomFlag } from "./stub.js?v=c5c3d52156";
+import * as c7 from "./c7000.js?v=0d21e683e5";
+import { openVendorFile, describe as describeVendorFile, analysisCandidate, whyNot } from "./vendorfile.js?v=f392fa9fcf";
 import { pickProblem } from "./explain.js?v=e09d872692";
-import { upgradeSlot } from "./c7000v1.js?v=8c77539772";
+import { upgradeSlot } from "./c7000v1.js?v=7bd678f35d";
 import { radioTop, hasNoScreen } from "./radiotop.js?v=3392e9fa95";
 import { putBlob, getBlob } from "./codecsave.js?v=a88c12b362";
-import { makeBundle, describeFirmware, bundleName } from "./backup.js?v=24b1a81d72";
+import { makeBundle, describeFirmware, bundleName } from "./backup.js?v=a66d5a2bce";
 import { register } from "./backends.js?v=baeaadb17d";
-import { makeStockRoutes, variantVerdict, noCodecNotice } from "./iapui.js?v=ce3ca1cb80";
+import { makeStockRoutes, variantVerdict, noCodecNotice } from "./iapui.js?v=2e07bc476f";
 import { confirmNoCodec } from "./nocodec.js?v=3563cf1466";
 import { versionText, writable } from "./variant.js?v=aaf5930a92";
-import { Usmart, stockVersion, stockName } from "./usmart.js?v=717756a9c8";
+import { Usmart, stockVersion, stockName } from "./usmart.js?v=097b9fb5ef";
 import { Iap, checkInstallImage } from "./iap.js?v=586036f928";
 import { BfLoader } from "./bfloader.js?v=26227f3553";
 import { errorNotice, reportLine, reportButton } from "../report.js?v=24c7185bf3";
 import * as diag from "../diag.js?v=9d12d6e6c4";
 import { CABLES, fromSerialInfo, isCh340 } from "./adapter.js?v=9e66d8c399";
-import * as crumbs from "./trail.js?v=34fd479c24";
+import * as crumbs from "./trail.js?v=4d109ac99c";
 
 const CH340 = 0x1A86;
 const ROM_WAIT = 180000;		// how long the page listens for the boot ROM per try
@@ -1429,7 +1429,7 @@ async function bringChannels(c, status, left) {
 	let m, tr, conv;
 	const from = c.calArea ? "backup" : "radio";
 	try {
-		m = await import("./migrate.js?v=6ddac9b204");
+		m = await import("./migrate.js?v=aa8d13bd55");
 		const { CpsSerial } = await import("../codeplug/transport.js?v=06bd094441");
 		tr = new CpsSerial(c.stream, { cable: true });
 		let stock = c.calArea;

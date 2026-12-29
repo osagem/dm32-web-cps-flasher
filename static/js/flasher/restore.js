@@ -18,7 +18,7 @@
 import { RESTORE, makePlan } from "./plan.js?v=4dc70dac23";
 import { overlapping as protectOverlap } from "./protect.js?v=1c1112e912";
 import { stockApplication } from "./stockfw.js?v=7d8cb799b6";
-import { CODEPLUG_SPAN } from "./backup.js?v=24b1a81d72";
+import { CODEPLUG_SPAN } from "./backup.js?v=a66d5a2bce";
 import { TFTP_SIZE } from "../codeplug/image.js?v=2a70261a72";
 import { classify } from "../codeplug/detect.js?v=d688c70087";
 

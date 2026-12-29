@@ -683,7 +683,10 @@ export class Stub {
 		let sa = from, fails = 0;
 		while (sa < to) {
 			if (signal?.aborted) throw new StubError("stopped");
-			const count = fails >= 2 ? 1 : Math.min(PACK, (to - sa) / SECTOR);
+			// A BLE transparent adapter buffers far less than its UART input: asking for many sectors at once
+			// overflows the module and drops the GATT link. Read one sector per request over Bluetooth.
+			const pack = this.s?.isBleAdapter ? 1 : PACK;
+			const count = fails >= 2 ? 1 : Math.min(pack, (to - sa) / SECTOR);
 			try {
 				this.s.clear();
 				const payload = concat(be32(m.base), memArgs(m, true), be32(sa), new Uint8Array([count, compress && fails < 2 ? 1 : 0]));
