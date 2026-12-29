@@ -150,7 +150,7 @@ const initialState = () => ({
 	langAdded: null,	// the language pack that pick put in the build, taken out again when the pick changes
 	customPicked: false,	// the Custom card picked before any feature changed
 	build: null,		// a firmware download in progress: {selection, text, error}
-	firmwarePreset: "full", omittedModules: moduleOmissions(),
+	firmwarePreset: "full",
 	useId: null,		// the flash log's id for this use (see useId)
 	openGroups: new Set(),	// feature groups expanded on the build step
 	openTip: null,		// the feature whose ⓘ bubble is open

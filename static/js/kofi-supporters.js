@@ -32,7 +32,10 @@ async function showSupporters(panel) {
     panel.hidden = false;
 }
 
-if (panel && !["localhost", "127.0.0.1", "[::1]"].includes(globalThis.location?.hostname)) {
+// The public feed allows only the upstream site origin; elsewhere (a fork) the panel
+// stays hidden instead of logging a CORS error on every page load.
+const FEED_ORIGIN = "https://donttellmeimcute.github.io";
+if (panel && globalThis.location?.origin === FEED_ORIGIN) {
     // Offline use and an unavailable feed leave the support links and flasher usable.
     showSupporters(panel).catch(() => {});
 }
