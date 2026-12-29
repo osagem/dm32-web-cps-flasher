@@ -15,8 +15,8 @@ class OfflineBundle(unittest.TestCase):
         with ZipFile(ROOT / "downloads/dm32-codeplug-editor-offline.zip") as archive:
             names = set(archive.namelist())
             bundled = archive.read("codeplug-editor-en.html")
-            readme = archive.read("LEEME-README.txt").decode("utf-8")
-        self.assertEqual(names, {"LEEME-README.txt", "codeplug-editor-en.html"})
+            readme = archive.read("README.txt").decode("utf-8")
+        self.assertEqual(names, {"README.txt", "codeplug-editor-en.html"})
         self.assertEqual((ROOT / "downloads/codeplug-editor-en-ble.html").read_bytes(), bundled)
         self.assertIn(b"BleStream", bundled)
         self.assertNotIn(b"BluetoothStream", bundled)
@@ -42,7 +42,7 @@ class OfflineBundle(unittest.TestCase):
 
     def test_offline_copy_advertises_offline_bluetooth(self):
         with ZipFile(ROOT / "downloads/dm32-codeplug-editor-offline.zip") as archive:
-            readme = archive.read("LEEME-README.txt").decode("utf-8")
+            readme = archive.read("README.txt").decode("utf-8")
             html = archive.read("codeplug-editor-en.html").decode("utf-8")
         self.assertIn("Bluetooth (BLE)", readme)
         self.assertIn("osagem.github.io/dm32-web-cps-flasher/", readme)
@@ -56,7 +56,7 @@ class OfflineBundle(unittest.TestCase):
         # and compare, so the offline copy always carries the current English DM32 editor.
         with ZipFile(ROOT / "downloads/dm32-codeplug-editor-offline.zip") as archive:
             entries = {name: archive.read(name).decode("utf-8") for name in archive.namelist()}
-        self.assertEqual(entries["LEEME-README.txt"], offline_zip.README)
+        self.assertEqual(entries["README.txt"], offline_zip.README)
         fresh = offline_zip.page("en")
         self.assertEqual(entries["codeplug-editor-en.html"], fresh)
         self.assertIn("class BleStream", fresh)

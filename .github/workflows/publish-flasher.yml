@@ -140,7 +140,7 @@ jobs:
               curl -fsSL --max-time 60 "$base/downloads/dm32-codeplug-editor-offline.zip$check" -o offline.zip &&
               grep -q 'class BleStream' ble.html &&
               grep -q 'editor.connection.ble' ble.html &&
-              python3 -c 'import zipfile; z=zipfile.ZipFile("offline.zip"); names=set(z.namelist()); assert {"codeplug-editor-en.html", "LEEME-README.txt"} <= names; en=z.read("codeplug-editor-en.html"); assert open("ble.html","rb").read()==en; assert b"class BleStream" in en and b"editor.connection.ble" in en and b"editor.dm32.options" in en'; then
+              python3 -c 'import zipfile; z=zipfile.ZipFile("offline.zip"); names=set(z.namelist()); assert {"codeplug-editor-en.html", "README.txt"} <= names; en=z.read("codeplug-editor-en.html"); assert open("ble.html","rb").read()==en; assert b"class BleStream" in en and b"editor.connection.ble" in en and b"editor.dm32.options" in en'; then
               exit 0
             fi
             sleep 5

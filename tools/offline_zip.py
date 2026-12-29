@@ -199,7 +199,7 @@ if __name__ == "__main__":
     standalone = ROOT / "downloads/codeplug-editor-en-ble.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        add(z, "LEEME-README.txt", README)
+        add(z, "README.txt", README)
         html = page("en")
         add(z, "codeplug-editor-en.html", html)
         standalone.write_bytes(html.encode("utf-8"))
