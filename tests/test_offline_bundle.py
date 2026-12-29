@@ -64,7 +64,7 @@ class OfflineBundle(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/publish-flasher.yml").read_text(encoding="utf-8")
         self.assertIn("tests/*.test.mjs", workflow)
         for name in ("generator/firmware-languages.test.mjs", "generator/bluetooth-cps.test.mjs",
-                     "generator/stock-dcs-bcd.test.mjs", "-p test_radio_locale.py"):
+                     "generator/stock-dcs-bcd.test.mjs", "-p test_radio_locale.py", "-p test_dm32_languages.py"):
             self.assertIn(name, workflow)
 
     def test_sync_firmware_commits_the_standalone_page(self):

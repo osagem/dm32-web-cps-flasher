@@ -253,9 +253,11 @@ test("BleStream records the write path it chose for diagnostics", async () => {
 });
 test("the update connect buttons ignore a second click while a connection is pending", () => {
 	const app = readFileSync(new URL("../static/js/flasher/app.js", import.meta.url), "utf8");
-	assert.match(app, /if \(busy\) return;\s*busy = true;/);
+	assert.match(app, /let updateConnectBusy = false;\s*function updateView\(\)/);
+	assert.match(app, /if \(updateConnectBusy\) return;\s*updateConnectBusy = true;/);
 	assert.match(app, /if \(scanAll\) scanAll\.setAttribute\("aria-disabled", "true"\);/);
-	assert.match(app, /if \(scanAll\) scanAll\.removeAttribute\("aria-disabled"\);\s*busy = false;/);
+	assert.match(app, /if \(scanAll\?\.isConnected\) scanAll\.removeAttribute\("aria-disabled"\);\s*updateConnectBusy = false;/);
 	assert.match(app, /let scanAll = null;/);
-	assert.match(app, /scanAll = btButton \? h\("a", \{ href: "#", onclick: \(ev\) => \{ ev\.preventDefault\(\); connect\(true, true\)\(ev\); \} \},/);
+	assert.match(app, /const scanAllHandler = connect\(true, true\);/);
+	assert.match(app, /scanAll = btButton \? h\("a", \{ href: "#", onclick: \(ev\) => \{ ev\.preventDefault\(\); scanAllHandler\(ev\); \} \},/);
 });

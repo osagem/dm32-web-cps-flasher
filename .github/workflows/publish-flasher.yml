@@ -43,6 +43,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p test_phase2_sync.py
           python3 -m unittest discover -s tests -p test_sync_cps_radios.py
+          python3 -m unittest discover -s tests -p test_dm32_languages.py
           python3 -m unittest discover -s tests -p test_rt950_overlay.py
           python3 -m unittest discover -s tests -p test_serve_flasher_tle.py
           python3 -m unittest discover -s tests -p test_offline_bundle.py
