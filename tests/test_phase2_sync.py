@@ -94,6 +94,14 @@ class FirmwareSync(unittest.TestCase):
         self.assertIn(phase2["image"]["sha256"], sums)
         self.assertEqual(sums.count("  "), 4)
 
+    def test_modes_presets_are_not_published(self):
+        full = manifest()
+        reduced = manifest(version="2027.01.02-abcdef12-modes-cw", variant="modes-cw")
+        set_firmware.main([str(self.incoming(reduced, "modes.json")), str(self.incoming(full, "full.json"))])
+        catalog = json.loads((self.root / "data/releases.json").read_text())["releases"]
+        self.assertEqual([r["variant"] for r in catalog], ["full"])
+        self.assertFalse((self.dir / reduced["image"]["file"]).exists())
+
     def test_any_dm32_variant_is_accepted_but_other_boards_are_refused(self):
         data = manifest(variant="p25-phase2", version="db37f35e-p25p2")
         set_firmware.main([str(self.incoming(data, "manifest.json"))])

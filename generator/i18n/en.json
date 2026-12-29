@@ -106,7 +106,6 @@
   "flash.fw.size": "Size",
   "flash.fw.kb": "{n} KB",
   "flash.preset.label": "Firmware preset",
-  "flash.preset.modes-p25-nxdn-ysf-satellite": "Satellite TLE · P25, NXDN, YSF",
   "flash.tle.lean": "Includes Satellite TLE. This preset omits M17 and D-STAR.",
   "flash.tle.enabled": "Includes Satellite TLE. After installation, power on normally to update satellites.",
   "flash.tle.disabled": "This preset does not include Satellite TLE. To update satellites, choose a preset that includes it.",

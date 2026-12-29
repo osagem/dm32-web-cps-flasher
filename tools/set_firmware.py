@@ -67,6 +67,10 @@ def main(man_paths):
 	if not man_paths:
 		sys.exit("expected at least one DM32 firmware manifest")
 	releases = [read_release(path) for path in man_paths]
+	# The reduced modes-* presets are not published on this site.
+	releases = [item for item in releases if not item[0]["variant"].startswith("modes-")]
+	if not releases:
+		sys.exit("no published DM32 firmware variants in the given manifests")
 	variants = [entry["variant"] for entry, _, _ in releases]
 	if len(set(variants)) != len(variants):
 		sys.exit("duplicate DM32 firmware variant")
