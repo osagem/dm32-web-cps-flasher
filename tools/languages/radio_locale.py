@@ -6,8 +6,8 @@ import re
 import shutil
 
 HERE = Path(__file__).resolve().parent
-NAMES = dict(en='English', es='Español', ru='Русский', ja='日本語', ko='한국어')
-WIDE = ('ja', 'ko', 'ru')
+NAMES = dict(en='English', ja='日本語')
+WIDE = ('ja',)
 
 
 def put(path, data):

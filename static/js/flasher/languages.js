@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 export const languages = Object.freeze({
-	es: "Español", en: "English", ru: "Русский", ja: "日本語", ko: "한국어",
+	en: "English", ja: "日本語",
 });
 
 export function initialLanguage(page, installed) {

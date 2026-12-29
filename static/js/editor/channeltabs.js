@@ -23,7 +23,7 @@ export const CHANNEL_TABS = [
 	{ id: "m17", kinds: [7] },
 	{ id: "dstar", kinds: [9] },
 	{ id: "fm", plain: "fm" },
-	{ id: "other", other: true },	// AM, DMR Tier III: every column on All, the rest in the channel's form
+	{ id: "other", other: true },	// AM, DMR Tier III, dPMR: every column on All, the rest in the channel's form
 ];
 const NAMED = new Set(CHANNEL_TABS.flatMap((x) => x.kinds ?? []));
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Only a complete, correctly paired DM32 Full language archive may update the language index."""
+"""Only a complete, correctly paired DM32 English/Japanese language archive may update the language index."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -22,7 +22,7 @@ class ReceiveLabels(unittest.TestCase):
                   'Listening...', 'Next page', 'Stop RX', 'WIRES-X room', 'No active TG', 'Unconfirmed',
                   'Stop dual watch first', 'Target unavailable', 'Hold OK: bulk', 'Copied. TX locked.',
                   'Use for RX and TX', 'Both channels in turn', 'Follow station (AF)', 'Weather')
-        reference = read(ROOT / 'tools/languages/es.json')
+        reference = read(ROOT / 'tools/languages/ja.json')
         for code in NAMES.keys() - {'en'}:
             with self.subTest(language=code):
                 messages = read(ROOT / 'tools/languages' / f'{code}.json')
@@ -54,7 +54,7 @@ class LocalizedStack(unittest.TestCase):
                 original = ('#if CONFIG_P25 && CONFIG_NXDN && CONFIG_YSF\n'
                             f'#define configTOTAL_HEAP_SIZE   (32 * 1024 + 512 + 4 * {budget})\n' + reduced)
                 header.write_text(original)
-                for code in ('ru', 'ja', 'ko', 'ru'):
+                for code in ('ja', 'ja'):
                     dm32_ui_stack(tree, code)
                     updated = header.read_text()
                     self.assertEqual(updated.count('#define UI_TASK_STACK_WORDS     536'), 1)
@@ -72,7 +72,7 @@ class LanguageSync(unittest.TestCase):
         self.bundle = self.root/'languages.zip'
         self.index = self.root/'data/firmware-languages.json'
         base = dict(board='dm32', variant='full', git_full='a'*40, git_time=42, version='current',
-                    features='FM,DMR,LANG_ES', off='LANG_IT', codec=dict(included=False),
+                    features='FM,DMR,LANG_JA', off='LANG_KO', codec=dict(included=False),
                     format='rfoundry-release/1', image=dict(file='rfoundry-dm32-full.bin',
                                                              sha256=sha256(b'full').hexdigest()))
         manifest = self.root/'firmware/dm32/rfoundry-dm32-full.json'
@@ -109,6 +109,36 @@ class LanguageSync(unittest.TestCase):
             self.assertEqual(set(pack['languages']), set(NAMES))
         self.assertEqual((self.root/'firmware/dm32/languages.sha256').read_text().strip(), digest)
 
+    def test_installs_published_presets_and_ignores_extra_languages(self):
+        manifest = json.loads(self.files['dm32/full/en/manifest.json'])
+        base_sha = manifest['base_sha256']
+        second_sha = sha256(b'dmr-fm').hexdigest()
+        self.files['dm32/dmr-fm/en/dm32-dmr-fm-en.bin'] = b'other-en'
+        self.files['dm32/dmr-fm/en/manifest.json'] = json.dumps(dict(manifest, variant='dmr-fm', base_sha256=second_sha,
+            image=dict(file='dm32-dmr-fm-en.bin', size=8, sha256=sha256(b'other-en').hexdigest())))
+        self.files['dm32/dmr-fm/ja/dm32-dmr-fm-ja.bin'] = b'other-ja'
+        self.files['dm32/dmr-fm/ja/manifest.json'] = json.dumps(dict(manifest, variant='dmr-fm', language='ja', base_sha256=second_sha,
+            image=dict(file='dm32-dmr-fm-ja.bin', size=8, sha256=sha256(b'other-ja').hexdigest())))
+        self.files['dm32/full/es/dm32-full-es.bin'] = b'spanish'
+        self.files['dm32/full/es/manifest.json'] = json.dumps(dict(manifest, language='es'))
+        write(self.root/'firmware/dm32/rfoundry-dm32-dmr-fm.json', dict(manifest, variant='dmr-fm',
+            image=dict(file='rfoundry-dm32-dmr-fm.bin', sha256=second_sha)))
+        releases = self.root/'data/releases.json'
+        rows = read(releases)['releases']
+        row = dict(rows[0], variant='dmr-fm', manifest='firmware/dm32/rfoundry-dm32-dmr-fm.json', sha256=second_sha)
+        write(releases, {'releases': rows + [row]})
+        old = (self.root/'firmware/languages/dm32/full/es')
+        old.mkdir(parents=True)
+        (old/'stale.bin').write_bytes(b'old')
+        install(self.root, self.bundle, self.archive())
+        packs = read(self.index)
+        self.assertEqual(len(packs), 2)
+        for pack in packs.values():
+            self.assertEqual(set(pack['languages']), {'en', 'ja'})
+        folder = self.root/'firmware/languages/dm32'
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['dmr-fm', 'full'])
+        self.assertEqual(sorted(p.name for p in (folder/'full').iterdir()), ['en', 'ja'])
+
     def test_archive_keeps_only_full_and_ignores_other_presets(self):
         self.files['dm32/modes-nxdn/en/dm32-modes-nxdn-en.bin'] = b'other'
         self.files['dm32/modes-nxdn/en/manifest.json'] = '{}'
@@ -137,7 +167,7 @@ class LanguageSync(unittest.TestCase):
     def test_wrong_base_language_or_modes(self):
         path = 'dm32/full/en/manifest.json'
         original = json.loads(self.files[path])
-        for key, value in [('base_sha256', 'previous'), ('language', 'es'), ('features', 'FM'),
+        for key, value in [('base_sha256', 'previous'), ('language', 'ko'), ('features', 'FM'),
                            ('variant', 'modes-nxdn'), ('git_full', 'b'*40), ('codec', {'included': True})]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.files[path] = json.dumps(dict(original, **{key:value}))

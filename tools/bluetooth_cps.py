@@ -365,12 +365,12 @@ def _sanitize_channeltabs(text):
     text = replace_once(text, [
         ('\t{ id: "tetra", kinds: [12, 13] },\n', ""),
         ('\t{ id: "other", other: true },\t// AM, DMR Tier III, dPMR: every column on All, the rest in the channel\'s form',
-         '\t{ id: "other", other: true },\t// AM, DMR Tier III: every column on All, the rest in the channel\'s form'),
+         '\t{ id: "other", other: true },\t// AM, DMR Tier III, dPMR: every column on All, the rest in the channel\'s form'),
         ("\t\tif (x.id === \"tetra\" && (m.rt950 || !radioRuns(features, x.kinds[0])))\n"
          "\t\t\treturn m.channels.some((c) => inTab(x, c));\n", ""),
         ('\tcase "tetra": return pick("number", "name", "mode", "rxHz", "rxOnly");\n', ""),
     ], "editor/channeltabs.js")
-    if re.search(r"tetra|rt950|dPMR", text, re.I):
+    if re.search(r"tetra|rt950", text, re.I):
         raise ValueError("editor/channeltabs.js still mentions a retired model")
     return text
 
@@ -434,13 +434,20 @@ def _sanitize_bluetooth_transport(text):
 
 
 def _sanitize_csv(text):
-    text = replace_once(text, [
-        ('const MODE_WORDS = { fm: 0, dmr: 0, analog: 0, digital: 0, nxdn: 4, ysf: 6, c4fm: 6, fusion: 6, "system fusion": 6, "yaesu system fusion": 6, dpmr: 10, tetra: 12, "tetra tmo": 12, "tetra dmo": 13, tmo: 12, dmo: 13, p25: 2, p25t: 3, t3: 1, am: 5, m17: 7, "d-star": 9, dstar: 9 };',
-         'const MODE_WORDS = { fm: 0, dmr: 0, analog: 0, digital: 0, nxdn: 4, ysf: 6, c4fm: 6, fusion: 6, "system fusion": 6, "yaesu system fusion": 6, p25: 2, p25t: 3, t3: 1, am: 5, m17: 7, "d-star": 9, dstar: 9 };'),
-        ('const MODE_ALLOWED = "FM, DMR, NXDN, NXDN Scrambler, dPMR, YSF, P25, P25T, T3, AM, M17, D-STAR, TETRA TMO, TETRA DMO";',
-         'const MODE_ALLOWED = "FM, DMR, NXDN, NXDN Scrambler, YSF, P25, P25T, T3, AM, M17, D-STAR";'),
-    ], "codeplug/csv.js")
-    if re.search(r"dpmr|tetra|dPMR|TETRA", text):
+    # Keep the DM32's dPMR mode (kind 10); drop only the TETRA entries.
+    old_words = 'const MODE_WORDS = { fm: 0, dmr: 0, analog: 0, digital: 0, nxdn: 4, ysf: 6, c4fm: 6, fusion: 6, "system fusion": 6, "yaesu system fusion": 6, dpmr: 10, tetra: 12, "tetra tmo": 12, "tetra dmo": 13, tmo: 12, dmo: 13, p25: 2, p25t: 3, t3: 1, am: 5, m17: 7, "d-star": 9, dstar: 9 };'
+    new_words = 'const MODE_WORDS = { fm: 0, dmr: 0, analog: 0, digital: 0, nxdn: 4, ysf: 6, c4fm: 6, fusion: 6, "system fusion": 6, "yaesu system fusion": 6, dpmr: 10, p25: 2, p25t: 3, t3: 1, am: 5, m17: 7, "d-star": 9, dstar: 9 };'
+    old_allowed = 'const MODE_ALLOWED = "FM, DMR, NXDN, NXDN Scrambler, dPMR, YSF, P25, P25T, T3, AM, M17, D-STAR, TETRA TMO, TETRA DMO";'
+    new_allowed = 'const MODE_ALLOWED = "FM, DMR, NXDN, NXDN Scrambler, dPMR, YSF, P25, P25T, T3, AM, M17, D-STAR";'
+    if old_words in text:
+        text = text.replace(old_words, new_words, 1)
+    elif new_words not in text:
+        raise ValueError("DM32-only editor sanitizer: unexpected codeplug/csv.js mode table")
+    if old_allowed in text:
+        text = text.replace(old_allowed, new_allowed, 1)
+    elif new_allowed not in text:
+        raise ValueError("DM32-only editor sanitizer: unexpected codeplug/csv.js allowed modes")
+    if re.search(r"tetra|TETRA", text):
         raise ValueError("codeplug/csv.js still mentions a retired mode")
     return text
 
@@ -455,14 +462,6 @@ def _sanitize_records(text):
     ], "codeplug/records.js")
     if re.search(r"rt10|Rt10|RT10|QUICK_KEYS|KEYFN_TALKAROUND", text):
         raise ValueError("codeplug/records.js still mentions a retired model")
-    return text
-
-
-def _sanitize_fields(text):
-    text = text.replace("\t// dPMR446 channel centers retain a sixth decimal in a receive-only mode tag.\n",
-                        "\t// 446 MHz channel centers retain a sixth decimal in a receive-only mode tag.\n")
-    if "dPMR446" in text:
-        raise ValueError("codeplug/fields.js still mentions a retired mode")
     return text
 
 
@@ -536,7 +535,6 @@ def sanitize(stage):
     _rewrite(stage, "static/js/editor/modesview.js", "RT950_CPS", _sanitize_modesview)
     _rewrite(stage, "static/js/codeplug/csv.js", "dpmr: 10", _sanitize_csv)
     _rewrite(stage, "static/js/codeplug/records.js", "rt10TalkaroundKeys", _sanitize_records)
-    _rewrite(stage, "static/js/codeplug/fields.js", "dPMR446", _sanitize_fields)
     _rewrite(stage, "static/js/codeplug/stock_baofeng.js", "stock_tyt.js", _sanitize_stock_baofeng)
     _rewrite(stage, "static/js/codeplug/fakecps.js", 'board = "DM-1701"', _sanitize_fakecps)
     for name in ("static/js/flasher/backup.js", "static/js/flasher/stub.js", "static/js/flasher/f4stub.js"):

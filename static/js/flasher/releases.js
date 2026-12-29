@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: MIT
 
-import { languages, validLanguageImage } from "./languages.js?v=033f32d810";
+import { languages, validLanguageImage } from "./languages.js?v=7344243ff8";
 
-const SYNCED_RELEASE_ROOT = "https://raw.githubusercontent.com/donttellmeimcute/dm32-web-cps-flasher/main/";
-
+// The site's own catalog is authoritative: every DM32 preset and language pack it lists is served locally.
 function catalogRoots(root) {
-	const local = ["localhost", "127.0.0.1", "[::1]"].includes(globalThis.location?.hostname);
-	return local ? [root] : [root, SYNCED_RELEASE_ROOT];
+	return [root];
 }
 
 async function readCatalog(root, name, fresh) {
 	const query = fresh ? `?check=${Date.now()}` : "";
 	const res = await fetch(`${root}data/${name}${query}`, {
-		cache: fresh || root === SYNCED_RELEASE_ROOT ? "no-store" : "no-cache",
+		cache: "no-cache",
 		signal: AbortSignal.timeout(4500),
 	});
 	if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
@@ -20,33 +18,14 @@ async function readCatalog(root, name, fresh) {
 }
 
 export async function loadReleaseCatalog(root, fresh = false) {
-	// The main branch can have an updated image for one model while Pages still serves the previous deployment.
-	const results = await Promise.allSettled(catalogRoots(root).map(async (releaseRoot) => {
-		const { releases } = await readCatalog(releaseRoot, "releases.json", fresh);
-		if (!Array.isArray(releases)) throw new Error("Invalid firmware catalog");
-		return { releases, releaseRoot };
-	}));
-	const catalogs = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
-	if (!catalogs.length) throw results[0].reason;
-
-	const latest = new Map();
-	for (const { releases, releaseRoot } of catalogs) {
-		const byRadio = new Map();
-		for (const release of releases) {
-			if (!byRadio.has(release.board)) byRadio.set(release.board, []);
-			byRadio.get(release.board).push(release);
-		}
-		for (const [radio, presets] of byRadio) {
-			// Keep a model's presets and their download origin together. Identical catalogs favor Pages.
-			const time = (presets.find((preset) => !preset.variant || preset.variant === "full") ?? presets[0]).git_time || 0;
-			const current = latest.get(radio);
-			if (!current || time > current.time || (time === current.time && presets.length > current.presets.length)) {
-				latest.set(radio, { time, presets, releaseRoot });
-			}
-		}
+	const releases = [];
+	for (const releaseRoot of catalogRoots(root)) {
+		const { releases: rows } = await readCatalog(releaseRoot, "releases.json", fresh);
+		if (!Array.isArray(rows)) throw new Error("Invalid firmware catalog");
+		releases.push(...rows.map((preset) => ({ ...preset, releaseRoot })));
 	}
-	return [...latest.values()].flatMap(({ presets, releaseRoot }) =>
-		presets.map((preset) => ({ ...preset, releaseRoot })));
+	if (!releases.length) throw new Error("Empty firmware catalog");
+	return releases;
 }
 
 // An index and its binaries must travel together, including during a Pages deployment.

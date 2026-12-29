@@ -59,7 +59,7 @@ export const BLE_ADAPTERS = Object.freeze([
 
 // Known DM32 builds, used only when neither DebugLink VERSION nor a cached cable session reports features.
 const FEATURES_DM32 = [
-	"P25", "P25_TRUNK", "P25_DES", "P25_ADP", "NXDN", "NXDN_SCRAMBLER",
+	"P25", "P25_TRUNK", "P25_DES", "P25_ADP", "NXDN", "DPMR", "NXDN_SCRAMBLER",
 	"YSF", "M17", "DSTAR", "FM", "SUBTONE", "DMR", "DMR_PRIVACY", "DMR_TALKER_ALIAS",
 	"DMR_GPS", "GPS", "SATELLITE_TLE", "APRS", "APRS_AFSK", "APRS_DMR", "APRS_RX", "APRS_IGATE",
 	"DMR_DATA_CORE", "DMR_SMS", "DMR_ARS", "DMR_LRRP", "DMR_SIGNALING", "DMR_ROAMING",

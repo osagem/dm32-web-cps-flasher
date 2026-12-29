@@ -108,7 +108,7 @@ jobs:
             echo "Keeping the newer firmware already on the site"
             exit 0
           fi
-          python3 tools/set_firmware.py "$RUNNER_TEMP/fw/rfoundry-dm32-$VERSION.json"
+          python3 tools/set_firmware.py "$RUNNER_TEMP"/fw/rfoundry-dm32-*.json
           python3 tools/languages/install_dm32.py "$RUNNER_TEMP/fw/dm32-languages.zip" "$LANG_DIGEST"
           python3 generator/p25_data.py .
           node --test generator/firmware-languages.test.mjs

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 lyra XE1POC
-"""Point the site at a new DM-32UV firmware image. Takes the image's rfoundry-release/1 manifest (made by
-tools/release.py in the firmware tree, the image next to it), copies both into firmware/dm32/ (removing the old ones)
-and rewrites data/releases.json, the list the flasher installs from, and firmware/dm32/SHA256SUMS.
+"""Point the site at one or more DM-32UV firmware images. Takes rfoundry-release/1 manifests (made by
+tools/release.py in the firmware tree, each image next to its manifest), copies them into firmware/dm32/ (removing the
+old files) and rewrites data/releases.json, the list the flasher installs from, and firmware/dm32/SHA256SUMS.
 
-    python tools/set_firmware.py path/to/rfoundry-dm32-<version>.json [variant.json ...]
+    python tools/set_firmware.py path/to/rfoundry-dm32-<variant>-<version>.json [variant.json ...]
 
 Refuses a manifest for another radio, one that says it includes the codec, an image that doesn't match it, and an
 image that would reach the codec's flash window: this repository must never carry the AMBE codec.
@@ -21,6 +21,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = os.path.join(ROOT, "firmware", "dm32")
 PAGES = ("en/index.html", "en/404.html", "en/flash/index.html", "en/codeplug/index.html")
+VARIANT = re.compile(r"[a-z0-9][a-z0-9-]*")
 
 
 def read_release(man_path):
@@ -28,8 +29,9 @@ def read_release(man_path):
 		m = json.load(f)
 	if m.get("format") != "rfoundry-release/1" or m.get("board") != "dm32":
 		sys.exit("not a DM-32 rfoundry-release/1 manifest")
-	if m.get("variant", "full") != "full":
-		sys.exit("only the DM32 Full firmware is published on this site")
+	variant = m.get("variant", "full")
+	if not isinstance(variant, str) or not VARIANT.fullmatch(variant):
+		sys.exit("invalid DM32 firmware variant: %r" % (variant,))
 	name = m["image"]["file"]
 	with open(os.path.join(os.path.dirname(os.path.abspath(man_path)), name), "rb") as f:
 		image = f.read()
@@ -41,20 +43,40 @@ def read_release(man_path):
 		sys.exit("refused: %s would carry or reach the codec" % name)
 	base = name[:-len(".bin")]
 	# The same entry shape as site/rfoundrysite/build.py release_list().
-	entry = {"board": "dm32", "variant": m.get("variant", "full"), "version": m["version"], "name": "NXDN-P25-DM32 " + m["version"], "git": m.get("git"),
+	entry = {"board": "dm32", "variant": variant, "version": m["version"], "name": "NXDN-P25-DM32 " + m["version"], "git": m.get("git"),
 		 "git_time": m.get("git_time"), "features": m.get("features", ""), "off": m.get("off"),
 		 "image": "firmware/dm32/" + name, "manifest": "firmware/dm32/%s.json" % base,
 		 "size": len(image), "sha256": sha}
 	return entry, m, image
 
 
+def variant_rank(entry):
+	variant = entry["variant"]
+	if variant == "full":
+		return (0, variant)
+	if variant == "p25-phase2":
+		return (1, variant)
+	if variant == "dmr-fm":
+		return (2, variant)
+	if variant.startswith("modes-"):
+		return (3, variant)
+	return (4, variant)
+
+
 def main(man_paths):
-	if len(man_paths) != 1:
-		sys.exit("expected exactly one DM32 Full firmware manifest")
-	full, m, image = read_release(man_paths[0])
-	releases = [[full, m, image]]
+	if not man_paths:
+		sys.exit("expected at least one DM32 firmware manifest")
+	releases = [read_release(path) for path in man_paths]
+	variants = [entry["variant"] for entry, _, _ in releases]
+	if len(set(variants)) != len(variants):
+		sys.exit("duplicate DM32 firmware variant")
+	releases.sort(key=lambda item: variant_rank(item[0]))
+	keep = set()
+	for entry, _, _ in releases:
+		keep.add(os.path.basename(entry["image"]))
+		keep.add(os.path.basename(entry["manifest"]))
 	for old in os.listdir(DIR):
-		if old.startswith("rfoundry-dm32-"):
+		if old.startswith("rfoundry-dm32-") and old not in keep:
 			os.remove(os.path.join(DIR, old))
 	sums = []
 	for entry, manifest, image in releases:
@@ -72,9 +94,10 @@ def main(man_paths):
 	catalog = os.path.join(ROOT, "data", "releases.json")
 	with open(catalog, "w", encoding="utf-8", newline="\n") as f:
 		f.write(json.dumps({"releases": [e for e, _, _ in releases]}, indent=1, ensure_ascii=False) + "\n")
-	pages = stamp_pages(full)
-	print("%s, 1 firmware variant, data/releases.json and %d pages updated" %
-	      (full["version"], pages))
+	full = next((e for e, _, _ in releases if e["variant"] == "full"), None)
+	pages = stamp_pages(full) if full else 0
+	print("%s, %d firmware variants, data/releases.json and %d pages updated" %
+	      (full["version"] if full else releases[0][0]["version"], len(releases), pages))
 
 
 # The footer's stamp ("Changelog · <site git> · <site build time>") stayed at the last site build, so after a firmware

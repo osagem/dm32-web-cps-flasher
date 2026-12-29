@@ -7,14 +7,5 @@
     "editor.dm32.busyHelp": "Block PTT on a busy FM channel. Off leaves the radio\u2019s own setting in effect.",
     "editor.dm32.messages": "DM-32 quick messages",
     "editor.dm32.messageHelp": "Up to 32 printable ASCII characters. Leave blank for the translated default."
-  },
-  "es": {
-    "editor.dm32.options": "Opciones DM-32 \u00b7 reinicia despu\u00e9s de escribir",
-    "editor.dm32.splash": "Pantalla de inicio (1\u201310 segundos)",
-    "editor.dm32.clock": "Ocultar reloj de inicio",
-    "editor.dm32.busy": "Bloqueo por canal FM ocupado",
-    "editor.dm32.busyHelp": "Bloquea PTT si el canal est\u00e1 ocupado. Al desactivar, se conserva el ajuste de la radio.",
-    "editor.dm32.messages": "Mensajes r\u00e1pidos DM-32",
-    "editor.dm32.messageHelp": "Hasta 32 caracteres ASCII imprimibles. En blanco se usa el texto predeterminado traducido."
   }
 }

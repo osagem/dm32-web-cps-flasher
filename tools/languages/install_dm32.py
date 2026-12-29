@@ -15,17 +15,20 @@ def install(root, archive, digest):
     with archive.open('rb') as f:
         if 'sha256:' + file_digest(f, 'sha256').hexdigest() != digest:
             raise ValueError('DM32 language archive digest mismatch')
-    # The site only publishes the DM32 Full preset: take its five language packs from the
-    # release archive and ignore every other preset it carries.
-    expected = {f'dm32/full/{code}/{name}' for code in NAMES
-                for name in ('manifest.json', f'dm32-full-{code}.bin')}
+    # Take the published DM32 presets in the site's languages from the release archive and
+    # ignore every other preset or language it carries.
+    variants = [r['variant'] for r in read(root/'data/releases.json')['releases'] if r['board'] == 'dm32']
+    if not variants or any(not re.fullmatch('[a-z0-9][a-z0-9-]*', v) for v in variants):
+        raise ValueError('Invalid DM32 catalog')
+    expected = {f'dm32/{v}/{code}/{name}' for v in variants for code in NAMES
+                for name in ('manifest.json', f'dm32-{v}-{code}.bin')}
     folder = root/'firmware/languages'
     with ZipFile(archive) as z:
         files = [f for f in z.infolist() if not f.is_dir()]
         present = {f.filename for f in files}
         missing = expected - present
         if missing:
-            raise ValueError(f'Language archive is missing DM32 Full packs: {sorted(missing)}')
+            raise ValueError(f'Language archive is missing DM32 packs: {sorted(missing)}')
         for info in files:
             if info.filename not in expected:
                 continue
@@ -34,13 +37,19 @@ def install(root, archive, digest):
             path = folder/info.filename
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(z.read(info))
-    # Drop any other preset directories left over from an earlier install.
+    # Drop obsolete preset or language directories left over from an earlier install.
     board = folder/'dm32'
     if board.is_dir():
+        import shutil
         for child in board.iterdir():
-            if child.is_dir() and child.name != 'full':
-                import shutil
+            if not child.is_dir():
+                continue
+            if child.name not in variants:
                 shutil.rmtree(child)
+                continue
+            for lang in child.iterdir():
+                if lang.is_dir() and lang.name not in NAMES:
+                    shutil.rmtree(lang)
     # Regenerate from the actual bytes and the just-installed base manifests.
     # No files are committed if any board is incomplete or has the wrong modes.
     publish(root, folder, partial=False)

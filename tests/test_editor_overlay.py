@@ -38,8 +38,10 @@ class EditorOverlay(unittest.TestCase):
         self.assertNotIn("editor.bluetooth.", app)
         modes = (self.snapshot / "codeplug/modes.js").read_text()
         self.assertNotIn("TETRA", modes)
-        self.assertNotIn("DPMR", modes)
+        self.assertIn('token: "DPMR", short: "dPMR"', modes)
         self.assertNotIn("dm36", (self.snapshot / "editor/app.js").read_text().lower())
+        ble = (self.snapshot / "codeplug/ble.js").read_text()
+        self.assertIn('"DPMR"', ble)
 
 
 if __name__ == "__main__":

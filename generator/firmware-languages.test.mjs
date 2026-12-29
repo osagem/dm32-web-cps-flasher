@@ -13,17 +13,25 @@ const packs = json("data/firmware-languages.json");
 const { releases } = json("data/releases.json");
 const { radios } = json("data/radios.json");
 
-test("the site catalog carries only the DM32 Full release and its five language packs", () => {
-	assert.equal(releases.length, 1);
+test("the site catalog carries only DM32 presets and English and Japanese language packs", () => {
+	assert.ok(releases.length > 1, "the DM32 presets stay published");
 	assert.equal(radios.length, 1);
 	assert.equal(radios[0].id, "dm32");
-	const full = releases[0];
-	assert.equal(full.board, "dm32");
-	assert.equal(full.variant, "full");
-	const image = read(full.image);
-	assert.equal(json(full.manifest).version, full.version);
-	assert.equal(image.length, full.size);
-	assert.equal(createHash("sha256").update(image).digest("hex"), full.sha256);
+	assert.deepEqual(codes, ["en", "ja"]);
+	for (const release of releases) {
+		assert.equal(release.board, "dm32");
+		const image = read(release.image);
+		const manifest = json(release.manifest);
+		assert.equal(manifest.variant, release.variant);
+		assert.equal(manifest.version, release.version);
+		assert.equal(image.length, release.size);
+		assert.equal(createHash("sha256").update(image).digest("hex"), release.sha256);
+		const pack = packs[release.sha256];
+		assert.ok(pack, release.variant);
+		assert.equal(pack.variant, release.variant);
+		assert.deepEqual(Object.keys(pack.languages).sort(), [...codes].sort());
+	}
+	const full = releases.find((r) => r.variant === "full");
 	const html = read("en/index.html").toString();
 	const messages = json("generator/i18n/en.json");
 	assert.ok(html.includes(messages["home.f_firmware"]), "Full heading");
@@ -35,10 +43,9 @@ test("the site catalog carries only the DM32 Full release and its five language 
 	assert.ok(html.includes(`id="fw-notes" href="https://github.com/donttellmeimcute/DM32-nxdn-p25/releases/tag/v${full.version}"`));
 	const flash = read("en/flash/index.html").toString();
 	assert.ok(flash.includes(` · NXDN-P25-DM32 ${full.version} · <time`), "en flash stamp");
-	assert.equal(packs[full.sha256].variant, "full");
 });
 
-test("all localized Full images pass the same model, codec and memory checks as the base release", async () => {
+test("all localized English and Japanese images pass the same model, codec and memory checks as their base release", async () => {
 	const fb = json("data/flash-boards.json");
 	for (const base of releases) {
 		const radio = radios.find(r => r.id === base.board);
@@ -65,16 +72,18 @@ test("all localized Full images pass the same model, codec and memory checks as 
 test("no implicit fallback on missing packs or changed source releases", () => {
 	const base = releases.find(r => r.board === "dm32");
 	assert.equal(initialLanguage("es", "ja"), "ja");
-	assert.equal(initialLanguage("ko", "xx"), "ko");
+	assert.equal(initialLanguage("xx", "ja"), "ja");
 	assert.equal(initialLanguage("xx"), "en");
 	for (const code of codes) {
 		assert.equal(localizedRelease(base, code, {}), undefined);
 		for (const key of ["version", "board", "sha256", "variant"])
 			assert.equal(localizedRelease({ ...base, [key]: "other" }, code, packs), undefined);
 	}
+	for (const code of ["es", "ru", "ko"])
+		assert.equal(localizedRelease(base, code, packs), undefined);
 });
 
-test("the English flasher page lists only the DM32 Full preset", () => {
+test("the English flasher page lists the DM32 presets and no other radio", () => {
 	const html = read("en/flash/index.html").toString();
 	const strings = JSON.parse(html.match(/id="i18n">(.*?)<\/script>/)[1]);
 	assert.ok(html.includes('<html lang="en"'));
@@ -82,5 +91,5 @@ test("the English flasher page lists only the DM32 Full preset", () => {
 	for (const key of Object.keys(strings)) {
 		assert.doesNotMatch(key, /flash\.preset\.(network|custom|modules|instructions)|flash\.module\./);
 	}
-	assert.doesNotMatch(html, /DM-36|DM-1701|MD-9600|MD-UV390|DB25|RT-950|RT-1000|IC-705|TETRA|p25p2|multimode/);
+	assert.doesNotMatch(html, /DM-36|DM-1701|MD-9600|MD-UV390|DB25|RT-950|RT-1000|IC-705|TETRA|p25p2/);
 });

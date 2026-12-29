@@ -162,7 +162,7 @@ export function parseFreq(text) {
 	const s = String(text ?? "").trim();
 	if (!/^\d+(\.\d+)?$/.test(s)) return null;
 	const n = Number(s);
-	// 446 MHz channel centers retain a sixth decimal in a receive-only mode tag.
+	// dPMR446 channel centers retain a sixth decimal in a receive-only mode tag.
 	const center = Math.round(n < 1e4 ? n * 1e6 : n);
 	if (center >= 446003125 && center <= 446196875 && (center - 446003125) % 6250 === 0) return center;
 	const hz = n < 1e4 ? Math.round(n * 1e5) * 10 : Math.round(n / 10) * 10;

@@ -57,7 +57,7 @@
   "home.f_editor": "Codeplug editor",
   "home.f_editor_text": "Read and write channels, zones, contacts, AES-256 keys and the DMR ID database. Import or export files and edit them offline.",
   "home.f_firmware": "Available firmware · Full",
-  "home.f_firmware_sync": "New GitHub releases appear here once all DM32 presets pass verification in all five languages.",
+  "home.f_firmware_sync": "New GitHub releases appear here once all DM32 presets pass verification in English and Japanese.",
   "home.experimental_title": "Experimental firmware.",
   "home.experimental_text": "Keep the recovery backup the flasher offers. YSF voice changes have been tested in software and still need an on-air check.",
   "home.update_mode_title": "DM-32UV update mode",

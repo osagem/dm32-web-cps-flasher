@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""The DM32-only firmware sync accepts only the Full release and keeps its catalog in step."""
+"""The DM32 firmware sync accepts every DM32 preset and keeps its catalog in step."""
 import hashlib
 import importlib.util
 import json
@@ -15,9 +15,9 @@ spec.loader.exec_module(set_firmware)
 STAMP = '<p class="build-stamp"><a href="x">Changelog</a> · old · <time datetime="2020-01-01T00:00Z">old</time></p>'
 
 
-def manifest(version="2027.01.02-abcdef12", variant="full"):
+def manifest(version="2027.01.02-abcdef12", variant="full", board="dm32"):
     return {
-        "format": "rfoundry-release/1", "board": "dm32", "variant": variant, "version": version,
+        "format": "rfoundry-release/1", "board": board, "variant": variant, "version": version,
         "git": "abcdef12", "git_full": "abcdef1234567890", "git_time": 1800000000,
         "features": "FM,DMR", "off": "",
         "image": {"file": f"rfoundry-dm32-{version}.bin", "size": 4,
@@ -53,7 +53,8 @@ class FirmwareSync(unittest.TestCase):
 
     def incoming(self, data, name):
         folder = self.root / "incoming"
-        folder.mkdir(exist_ok=True)
+        if not folder.is_dir():
+            folder.mkdir()
         path = folder / name
         path.write_text(json.dumps(data), encoding="utf-8")
         (folder / data["image"]["file"]).write_bytes(b"ABCD")
@@ -77,16 +78,34 @@ class FirmwareSync(unittest.TestCase):
         flash = (self.root / "en/flash/index.html").read_text()
         self.assertIn(f"NXDN-P25-DM32 {data['version']}", flash)
 
-    def test_only_full_variant_is_accepted(self):
-        with self.assertRaises(SystemExit):
-            set_firmware.main([str(self.incoming(manifest(variant="p25-phase2"), "manifest.json"))])
-        self.assertEqual(json.loads((self.root / "data/releases.json").read_text())["releases"], [])
+    def test_multiple_dm32_presets_are_installed_together(self):
+        full = manifest()
+        phase2 = manifest(version="db37f35e-p25p2", variant="p25-phase2")
+        set_firmware.main([
+            str(self.incoming(phase2, "phase2.json")),
+            str(self.incoming(full, "full.json")),
+        ])
+        catalog = json.loads((self.root / "data/releases.json").read_text())["releases"]
+        self.assertEqual([r["variant"] for r in catalog], ["full", "p25-phase2"])
+        self.assertTrue((self.dir / full["image"]["file"]).is_file())
+        self.assertTrue((self.dir / phase2["image"]["file"]).is_file())
+        sums = (self.dir / "SHA256SUMS").read_text()
+        self.assertIn(full["image"]["sha256"], sums)
+        self.assertIn(phase2["image"]["sha256"], sums)
+        self.assertEqual(sums.count("  "), 4)
 
-    def test_sync_workflow_carries_no_phase2_logic(self):
+    def test_any_dm32_variant_is_accepted_but_other_boards_are_refused(self):
+        data = manifest(variant="p25-phase2", version="db37f35e-p25p2")
+        set_firmware.main([str(self.incoming(data, "manifest.json"))])
+        catalog = json.loads((self.root / "data/releases.json").read_text())["releases"]
+        self.assertEqual((catalog[0]["variant"], catalog[0]["version"]), ("p25-phase2", data["version"]))
+        with self.assertRaises(SystemExit):
+            set_firmware.main([str(self.incoming(manifest(board="dm36"), "other.json"))])
+
+    def test_sync_workflow_installs_all_dm32_presets(self):
         workflow = (ROOT / ".github/workflows/sync-firmware.yml").read_text(encoding="utf-8")
-        self.assertNotIn("PHASE2", workflow)
-        self.assertNotIn("p25p2", workflow)
         self.assertIn("rfoundry-dm32-$VERSION.json", workflow)
+        self.assertIn('rfoundry-dm32-*.json', workflow)
 
 
 if __name__ == "__main__":
