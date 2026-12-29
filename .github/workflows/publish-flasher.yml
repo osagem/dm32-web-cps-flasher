@@ -30,6 +30,7 @@ jobs:
       deploy: ${{ steps.site.outputs.deploy }}
       languages: ${{ steps.site.outputs.languages }}
       english: ${{ steps.site.outputs.english }}
+      editor: ${{ steps.site.outputs.editor }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,6 +98,7 @@ jobs:
           fi
           echo "languages=$(sha256sum data/firmware-languages.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "english=$(sha256sum firmware/languages/dm32/full/en/dm32-full-en.bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "editor=$(python3 -c 'import json; print(json.load(open("data/cps-release.json"))["editor_digest"].split(":")[1])')" >> "$GITHUB_OUTPUT"
           echo "deploy=true" >> "$GITHUB_OUTPUT"
       - name: Prepare RT-950 Pro web firmware
         if: steps.site.outputs.deploy == 'true'
@@ -148,6 +150,25 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Verify published BLE editor pages
+        env:
+          EDITOR_SHA: ${{ needs.prepare.outputs.editor }}
+        run: |
+          set -euo pipefail
+          base="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+          for attempt in {1..12}; do
+            check="?check=${GITHUB_RUN_ID}-$attempt"
+            if curl -fsSL --max-time 20 "$base/en/codeplug/index.html$check" -o editor.html &&
+              grep -q "static/cps/${EDITOR_SHA}/js/editor/app.js" editor.html &&
+              curl -fsSL --max-time 30 "$base/downloads/codeplug-editor-en-ble.html$check" -o ble.html &&
+              grep -q 'BleStream' ble.html; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Published BLE editor or offline page differs from the verified deployment"
+          exit 1
 
       - name: Verify published language catalog and DM32 Full English
         env:

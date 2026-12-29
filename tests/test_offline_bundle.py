@@ -25,6 +25,12 @@ class OfflineBundle(unittest.TestCase):
         for pattern in ("test_serve_flasher_tle.py", "test_offline_bundle.py"):
             self.assertIn(f"-p {pattern}", workflow)
 
+    def test_publish_deploy_verifies_the_ble_editor(self):
+        workflow = (ROOT / ".github/workflows/publish-flasher.yml").read_text(encoding="utf-8")
+        for text in ("Verify published BLE editor pages", "editor_digest", "EDITOR_SHA",
+                     "downloads/codeplug-editor-en-ble.html"):
+            self.assertIn(text, workflow)
+
     def test_bundle_matches_a_fresh_render(self):
         # Merging a new editor without rebuilding the bundle leaves both bundled pages stale together; render them
         # from the checked-in site and compare, so the offline copy always carries the current editor (BLE included).
