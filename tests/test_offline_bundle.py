@@ -28,7 +28,9 @@ class OfflineBundle(unittest.TestCase):
     def test_publish_deploy_verifies_the_ble_editor(self):
         workflow = (ROOT / ".github/workflows/publish-flasher.yml").read_text(encoding="utf-8")
         for text in ("Verify published BLE editor pages", "editor_digest", "EDITOR_SHA",
-                     "downloads/codeplug-editor-en-ble.html"):
+                     "downloads/codeplug-editor-en-ble.html", "downloads/dm32-codeplug-editor-offline.zip",
+                     "for page in codeplug/index.html en/codeplug/index.html", "class BleStream",
+                     "editor.connection.ble"):
             self.assertIn(text, workflow)
 
     def test_bundle_matches_a_fresh_render(self):
@@ -40,7 +42,8 @@ class OfflineBundle(unittest.TestCase):
         for lang in ("es", "en"):
             fresh = offline_zip.page(lang)
             self.assertEqual(entries[f"codeplug-editor-{lang}.html"], fresh, lang)
-            self.assertIn("BleStream", fresh, lang)
+            self.assertIn("class BleStream", fresh, lang)
+            self.assertIn("editor.connection.ble", fresh, lang)
             self.assertIn("editor.dm32.options", fresh, lang)
 
     def test_publish_runs_the_editor_and_ble_tests(self):

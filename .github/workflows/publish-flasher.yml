@@ -159,10 +159,20 @@ jobs:
           base="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
           for attempt in {1..12}; do
             check="?check=${GITHUB_RUN_ID}-$attempt"
-            if curl -fsSL --max-time 20 "$base/en/codeplug/index.html$check" -o editor.html &&
-              grep -q "static/cps/${EDITOR_SHA}/js/editor/app.js" editor.html &&
+            pages=true
+            for page in codeplug/index.html en/codeplug/index.html; do
+              if ! curl -fsSL --max-time 20 "$base/$page$check" -o editor.html ||
+                ! grep -q "static/cps/${EDITOR_SHA}/js/editor/app.js" editor.html; then
+                pages=false
+                break
+              fi
+            done
+            if [[ "$pages" == true ]] &&
               curl -fsSL --max-time 30 "$base/downloads/codeplug-editor-en-ble.html$check" -o ble.html &&
-              grep -q 'BleStream' ble.html; then
+              curl -fsSL --max-time 60 "$base/downloads/dm32-codeplug-editor-offline.zip$check" -o offline.zip &&
+              grep -q 'class BleStream' ble.html &&
+              grep -q 'editor.connection.ble' ble.html &&
+              python3 -c 'import zipfile; z=zipfile.ZipFile("offline.zip"); names=set(z.namelist()); assert {"codeplug-editor-es.html", "codeplug-editor-en.html", "LEEME-README.txt"} <= names; en=z.read("codeplug-editor-en.html"); es=z.read("codeplug-editor-es.html"); assert open("ble.html","rb").read()==en; assert b"class BleStream" in en and b"editor.connection.ble" in en; assert b"class BleStream" in es and b"editor.dm32.options" in es'; then
               exit 0
             fi
             sleep 5
