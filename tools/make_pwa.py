@@ -111,6 +111,7 @@ self.addEventListener("fetch", (e) => {{
 		return;
 	}}
 	const soft = req.mode === "navigate" || /\\.(json|bin|btf|zip)$/.test(url.pathname) || url.pathname.endsWith("/");
+	const staticAsset = url.pathname.startsWith(new URL("static/", self.registration.scope).pathname);
 	const net = fetch(req).then((r) => {{
 		if (r.ok) {{
 			// clone now, before the page reads the body: a clone taken later fails with "Response body is already used"
@@ -139,7 +140,8 @@ self.addEventListener("fetch", (e) => {{
 		}}
 		return hit;
 	}};
-	if (soft) e.respondWith(net.then((r) => r || cacheHit()));
+	if (staticAsset) e.respondWith(caches.match(req, {{ ignoreSearch: true }}).then((hit) => hit || net));
+	else if (soft) e.respondWith(net.then((r) => r || cacheHit()));
 	else e.respondWith(caches.match(req).then((hit) => hit || net));
 }});
 """

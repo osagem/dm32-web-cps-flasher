@@ -5,13 +5,13 @@
 // (data/flash-boards.json: board calibration.area): the install converts the read its check step took
 // (codeplug/stock_baofeng.js) and writes it through the codeplug interface (writeConverted).
 
-import { CODEPLUG_SPAN } from "./backup.js?v=45dbaf244e";
-import { codeplugSectors } from "./restore.js?v=45dbaf244e";
-import { classify } from "../codeplug/detect.js?v=d2dd5fb3ba";
-import { empty, encode, decode } from "../codeplug/model.js?v=1fd60e66a2";
-import { CodeplugImage } from "../codeplug/image.js?v=c16ffd9bbf";
-import { writeRanges, VFOS } from "../codeplug/transport.js?v=58982ec5af";
-import { DM32_STOCK, detectStock, importStock } from "../codeplug/stock_baofeng.js?v=99ce1efd14";
+import { CODEPLUG_SPAN } from "./backup.js?v=24b1a81d72";
+import { codeplugSectors } from "./restore.js?v=ae3b1d6f12";
+import { classify } from "../codeplug/detect.js?v=d688c70087";
+import { empty, encode, decode } from "../codeplug/model.js?v=8d76cfdc66";
+import { CodeplugImage } from "../codeplug/image.js?v=2a70261a72";
+import { writeRanges, VFOS } from "../codeplug/transport.js?v=06bd094441";
+import { DM32_STOCK, detectStock, importStock } from "../codeplug/stock_baofeng.js?v=ebfaf4ec07";
 
 // The stock layout a memory chip read holds, or null (a RadioFoundry codeplug, a blank one, or one not read here)
 export function stockLayoutOf(bytes) {

@@ -19,54 +19,54 @@
 // first radio on stock firmware. The fake is built from the board's data.
 
 import { supportAfterSuccess } from "../support.js?v=10ba9525e4";
-import { hex, sha256, toHex, fromHex, startsWith, sleep } from "./bytes.js?v=c16ffd9bbf";
-import { unzip } from "./zip.js?v=c16ffd9bbf";
-import * as stockfw from "./stockfw.js?v=c16ffd9bbf";
-import { openVendorFile, describe as describeVendorFile, analysisCandidate, offerFile, logId, whyNot } from "./vendorfile.js?v=45dbaf244e";
-import { pickProblem, errorProblem, vendorContext, supportedFiles, foldSupported, keepNote, nowFor, nowChoice, OFFER } from "./explain.js?v=c16ffd9bbf";
-import { confirmNoCodec } from "./nocodec.js?v=c16ffd9bbf";
-import { makePlan, KEEP, MERGE } from "./plan.js?v=c16ffd9bbf";
-import { radioPicture, holdKeys, hasNoScreen } from "./radiotop.js?v=c16ffd9bbf";
-import { validRef, refShort, firmwareName, betaLink } from "./version.js?v=c16ffd9bbf";
-import { verify, segments, forDevBuild } from "./manifest.js?v=885d0048e2";
-import { Dfu, DfuError, NormalModeError, WebUsbTransport, checkKey, usbSupported } from "./dfu.js?v=c16ffd9bbf";
-import { Link, LinkError, CableError, SerialStream, RFOUNDRY_USB, RFOUNDRY_NET, probe, whyNoAnswer, noAnswerKey, serialSupported, serialApi, browserErrorKey, knownRadioPort, serialChooserOptions } from "./link.js?v=727ef2c342";
+import { hex, sha256, toHex, fromHex, startsWith, sleep } from "./bytes.js?v=b13dcbcbc9";
+import { unzip } from "./zip.js?v=1a8b14e683";
+import * as stockfw from "./stockfw.js?v=7d8cb799b6";
+import { openVendorFile, describe as describeVendorFile, analysisCandidate, offerFile, logId, whyNot } from "./vendorfile.js?v=8d80421c4b";
+import { pickProblem, errorProblem, vendorContext, supportedFiles, foldSupported, keepNote, nowFor, nowChoice, OFFER } from "./explain.js?v=e09d872692";
+import { confirmNoCodec } from "./nocodec.js?v=3563cf1466";
+import { makePlan, KEEP, MERGE } from "./plan.js?v=4dc70dac23";
+import { radioPicture, holdKeys, hasNoScreen } from "./radiotop.js?v=3392e9fa95";
+import { validRef, refShort, firmwareName, betaLink } from "./version.js?v=74058fdb2b";
+import { verify, segments, forDevBuild } from "./manifest.js?v=ac2a524f9e";
+import { Dfu, DfuError, NormalModeError, WebUsbTransport, checkKey, usbSupported } from "./dfu.js?v=669d3e9be2";
+import { Link, LinkError, CableError, SerialStream, RFOUNDRY_USB, RFOUNDRY_NET, probe, whyNoAnswer, noAnswerKey, serialSupported, serialApi, browserErrorKey, knownRadioPort, serialChooserOptions } from "./link.js?v=ab8ab4c72f";
 import { BleStream, bluetoothSupported } from "./ble.js?v=c7ae38adb3";
-import { readRadio, makeBundle, openBundle, bundleFolder, notBundle, bundleName, describeFirmware, CODEPLUG_SPAN } from "./backup.js?v=45dbaf244e";
-import { targets, planInternal, planStock, codeplugSectors, writeCodeplug, codeplugLayout } from "./restore.js?v=45dbaf244e";
-import { Selection } from "./select.js?v=c16ffd9bbf";
-import { codecPresent, decideCodec, DecisionError } from "./decide.js?v=c16ffd9bbf";
-import { tooBig } from "./buildfit.js?v=c16ffd9bbf";
-import { suggestPack, packCode, startCode, startLanguages, startLanguage, setStartLanguage } from "./langsuggest.js?v=c16ffd9bbf";
-import { readBootKey } from "./bootkey.js?v=c16ffd9bbf";
-import { codecSegments, loadCodec, readCodec, saveCodec } from "./codecsave.js?v=c16ffd9bbf";
-import { FakeRadio, simulation, randomBytes, rng } from "./fake.js?v=45dbaf244e";
-import { t, tOr, num, LANG, ROOT, HOME, h, download, filePicker, progressBar, stopBars, logBox, notice, button, spinner, panel, localTime, partNames, barsRunning } from "./dom.js?v=c16ffd9bbf";
-import { stepHistory } from "./stephistory.js?v=c16ffd9bbf";
-import * as c7ui from "./c7000ui.js?v=e2b056b99c";
-import { variantWarning, variantVerdict } from "./iapui.js?v=45dbaf244e";
-import { groups as variantGroups } from "./variant.js?v=c16ffd9bbf";
-import { FakeC7000, c7000Simulation, fakeC7000Options } from "./fakec7000.js?v=45dbaf244e";
-import { APP_ENTRY } from "./iap.js?v=c16ffd9bbf";
-import { slotBytes, locateCodec, lowPart } from "./c7000.js?v=45dbaf244e";
-import { Stub, StubError } from "./stub.js?v=45dbaf244e";
-import { F4Stub, f4Image, registerShort, withCodec } from "./f4stub.js?v=45dbaf244e";
-import { f4LoaderReader } from "./readers.js?v=45dbaf244e";
-import * as openfw from "./openfw.js?v=c16ffd9bbf";
-import { register, backendOf, bundleBackend, allBackends } from "./backends.js?v=c16ffd9bbf";
-import * as diag from "../diag.js?v=c16ffd9bbf";
-import { initReporting, reportLine, reportingActive, errorNotice, reportButton, setAdapter } from "../report.js?v=c16ffd9bbf";
+import { readRadio, makeBundle, openBundle, bundleFolder, notBundle, bundleName, describeFirmware, CODEPLUG_SPAN } from "./backup.js?v=24b1a81d72";
+import { targets, planInternal, planStock, codeplugSectors, writeCodeplug, codeplugLayout } from "./restore.js?v=ae3b1d6f12";
+import { Selection } from "./select.js?v=1e7e6ec353";
+import { codecPresent, decideCodec, DecisionError } from "./decide.js?v=59bf8bb4e2";
+import { tooBig } from "./buildfit.js?v=1a03787aad";
+import { suggestPack, packCode, startCode, startLanguages, startLanguage, setStartLanguage } from "./langsuggest.js?v=dfcf554486";
+import { readBootKey } from "./bootkey.js?v=f6d3a578e1";
+import { codecSegments, loadCodec, readCodec, saveCodec } from "./codecsave.js?v=a88c12b362";
+import { FakeRadio, simulation, randomBytes, rng } from "./fake.js?v=7117d99dcc";
+import { t, tOr, num, LANG, ROOT, HOME, h, download, filePicker, progressBar, stopBars, logBox, notice, button, spinner, panel, localTime, partNames, barsRunning } from "./dom.js?v=b9c5f1491f";
+import { stepHistory } from "./stephistory.js?v=f06bcf949c";
+import * as c7ui from "./c7000ui.js?v=a4a01bd730";
+import { variantWarning, variantVerdict } from "./iapui.js?v=ce3ca1cb80";
+import { groups as variantGroups } from "./variant.js?v=aaf5930a92";
+import { FakeC7000, c7000Simulation, fakeC7000Options } from "./fakec7000.js?v=13207c2136";
+import { APP_ENTRY } from "./iap.js?v=586036f928";
+import { slotBytes, locateCodec, lowPart } from "./c7000.js?v=9159bf442b";
+import { Stub, StubError } from "./stub.js?v=1575d7e48b";
+import { F4Stub, f4Image, registerShort, withCodec } from "./f4stub.js?v=bcccaba09c";
+import { f4LoaderReader } from "./readers.js?v=719bf086dd";
+import * as openfw from "./openfw.js?v=0c81d5ca7e";
+import { register, backendOf, bundleBackend, allBackends } from "./backends.js?v=baeaadb17d";
+import * as diag from "../diag.js?v=9d12d6e6c4";
+import { initReporting, reportLine, reportingActive, errorNotice, reportButton, setAdapter } from "../report.js?v=24c7185bf3";
 import * as adapter from "./adapter.js?v=9e66d8c399";
-import * as crumbs from "./trail.js?v=45dbaf244e";
-import { missingApi, kitPanel, kitLine } from "./manual.js?v=bd9b02daed";
-import { showBetaNotice } from "./beta.js?v=c16ffd9bbf";
-import { DROP_OK, START_KEEP, currentBuild, planUpdate } from "./update.js?v=c16ffd9bbf";
+import * as crumbs from "./trail.js?v=34fd479c24";
+import { missingApi, kitPanel, kitLine } from "./manual.js?v=19550a4c04";
+import { showBetaNotice } from "./beta.js?v=577af8a3f5";
+import { DROP_OK, START_KEEP, currentBuild, planUpdate } from "./update.js?v=b42c8b3b49";
 import { languages, initialLanguage, localizedRelease, matchesLanguage } from "./languages.js?v=7344243ff8";
 import { loadFirmwareCatalog } from "./releases.js?v=19599335dc";
-import { hasDstarGaussianTx, hasSatelliteTle, preferredFirmwarePreset } from "./custommodes.js?v=834ec049b7";
-import { readDfuInfo, choiceFor, hwoptAction, pendingHwopt, majorsFor, runsOriginal, BOOTLOADER } from "./origversion.js?v=c16ffd9bbf";
-import { readOriginal, deviceKind, spiSeconds, Guard } from "./origbackup.js?v=c16ffd9bbf";
-import { toSerial, CLICK_WAIT_MS } from "./netmode.js?v=c16ffd9bbf";
+import { hasDstarGaussianTx, hasSatelliteTle, preferredFirmwarePreset } from "./custommodes.js?v=4c15982d6a";
+import { readDfuInfo, choiceFor, hwoptAction, pendingHwopt, majorsFor, runsOriginal, BOOTLOADER } from "./origversion.js?v=f8cb42fcd5";
+import { readOriginal, deviceKind, spiSeconds, Guard } from "./origbackup.js?v=7a73e5cf54";
+import { toSerial, CLICK_WAIT_MS } from "./netmode.js?v=efa4f514c8";
 
 // ---------------------------------------------------------------------------------------------------------------
 // strings and DOM
@@ -2615,7 +2615,7 @@ async function bringChannels(status, { finish }) {
 	const saved = S.backupDone ? S.backupParts?.find((x) => x.what === "spi-flash")?.data : null;
 	let m;
 	try {
-		m = await import("./migrate.js?v=adcfbae05e");
+		m = await import("./migrate.js?v=6ddac9b204");
 	} catch (e) {
 		diag.error("flash/channels load", e);
 	}

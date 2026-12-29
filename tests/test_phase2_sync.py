@@ -15,13 +15,13 @@ spec.loader.exec_module(set_firmware)
 STAMP = '<p class="build-stamp"><a href="x">Changelog</a> · old · <time datetime="2020-01-01T00:00Z">old</time></p>'
 
 
-def manifest(version="2027.01.02-abcdef12", variant="full", board="dm32"):
+def manifest(version="2027.01.02-abcdef12", variant="full", board="dm32", payload=b"ABCD"):
     return {
         "format": "rfoundry-release/1", "board": board, "variant": variant, "version": version,
         "git": "abcdef12", "git_full": "abcdef1234567890", "git_time": 1800000000,
         "features": "FM,DMR", "off": "",
-        "image": {"file": f"rfoundry-dm32-{version}.bin", "size": 4,
-                  "sha256": hashlib.sha256(b"ABCD").hexdigest()},
+        "image": {"file": f"rfoundry-dm32-{version}.bin", "size": len(payload),
+                  "sha256": hashlib.sha256(payload).hexdigest()},
         "ranges": [{"addr": "0x08000000"}],
         "codec": {"included": False, "windows": [{"addr": "0x20000000"}]},
     }
@@ -51,13 +51,13 @@ class FirmwareSync(unittest.TestCase):
     def tearDown(self):
         set_firmware.ROOT, set_firmware.DIR = self._old
 
-    def incoming(self, data, name):
+    def incoming(self, data, name, payload=b"ABCD"):
         folder = self.root / "incoming"
         if not folder.is_dir():
             folder.mkdir()
         path = folder / name
         path.write_text(json.dumps(data), encoding="utf-8")
-        (folder / data["image"]["file"]).write_bytes(b"ABCD")
+        (folder / data["image"]["file"]).write_bytes(payload)
         return path
 
     def test_full_manifest_replaces_catalog_and_pages(self):
@@ -80,13 +80,14 @@ class FirmwareSync(unittest.TestCase):
 
     def test_multiple_dm32_presets_are_installed_together(self):
         full = manifest()
-        phase2 = manifest(version="db37f35e-p25p2", variant="p25-phase2")
+        phase2 = manifest(version="db37f35e-p25p2", variant="p25-phase2", payload=b"EFGH")
         set_firmware.main([
-            str(self.incoming(phase2, "phase2.json")),
+            str(self.incoming(phase2, "phase2.json", b"EFGH")),
             str(self.incoming(full, "full.json")),
         ])
         catalog = json.loads((self.root / "data/releases.json").read_text())["releases"]
         self.assertEqual([r["variant"] for r in catalog], ["full", "p25-phase2"])
+        self.assertEqual(len({r["sha256"] for r in catalog}), 2)
         self.assertTrue((self.dir / full["image"]["file"]).is_file())
         self.assertTrue((self.dir / phase2["image"]["file"]).is_file())
         sums = (self.dir / "SHA256SUMS").read_text()

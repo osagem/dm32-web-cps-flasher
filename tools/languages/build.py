@@ -57,35 +57,29 @@ def switches(tree, command, base):
 def compile_release(tree, output, row, base, cross, jobs, languages):
     board, preset = row['board'], row['variant']
     hardware = base['board']
+    phase2 = preset == 'p25-phase2'
     if board != 'dm32' or hardware != 'dm32':
         raise ValueError('Only DM-32UV presets are supported')
     if not (tree / 'core/ui/i18n.c').is_file():
         raise ValueError('Expected a prepared firmware source tree')
-    if 'P25_PHASE2' in base['features'].split(',') or (tree/'core/p25p2').is_dir():
-        raise ValueError('The DM-32UV build does not support P25 Phase 2')
+    if phase2 != ('P25_PHASE2' in base['features'].split(',')) or phase2 != (tree/'core/p25p2').is_dir():
+        raise ValueError('Wrong Phase 2 configuration')
     commit = base['git_full']
-    build_id = commit[:8]
+    build_id = commit[:8] + ('-p25p2' if phase2 else '')
     build = 'build/local-' + board + '-' + preset
-    profile = 'custom' if preset.startswith('modes-') else preset
+    profile = 'custom' if phase2 else preset
     fixed = [f'{k}={v}' for k,v in base.get('build_options', {}).items()]
     cmd = ['make', '-s', f'-j{jobs}', f'BOARD={hardware}', f'CROSS={cross}', f'BUILD={build}',
            f'GITVERSION={build_id}', 'GITDIRTY=', 'RFOUNDRY_GIT_TIME='+str(row['git_time']),
            f'RFOUNDRY_PRESET={profile}', *fixed]
-    if preset == 'full':
+    if preset in ('multimode', 'dmr-fm'):
+        cmd.append('VARIANT='+preset)
+    if preset in ('full', 'p25-phase2'):
         cmd.append('LTO=1')
     if row['version'].startswith('v26.'):
         cmd.append('RELEASE='+row['version'])
+    # Build the shared board registry without exporting this radio's switches to other boards.
     subprocess.run(['make', '-s', f'CROSS={cross}', f'BOARD={hardware}', 'tools/rfoundry/rfoundry/registry.json'], cwd=tree, check=True)
-    if (preset in ('modes-cw','modes-monitor-scan','modes-monitor-scan-cw','modes-ysf','modes-ysf-m17') or
-            (preset.startswith('modes-p25') and 'nxdn-ysf' not in preset)):
-        # These reduced mode profiles need extra room in startup_task
-        # with GCC 14.3. Grow the heap by exactly the additional stack space.
-        header = tree/'boards/dm32/freertos_board.h'
-        text = header.read_text()
-        extra = 48 if preset.startswith('modes-ysf') else 32
-        if 'START_TASK_STACK\t704' in text:
-            header.write_text(text.replace('START_TASK_STACK\t704', f'START_TASK_STACK\t{704+extra}')
-                              .replace('512 + 1280', f'512 + 1280 + {extra*4}'))
     cmd += switches(tree, cmd, base)
     for code in languages:
         print('Building', board, preset, code, flush=True)

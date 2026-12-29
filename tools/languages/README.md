@@ -58,7 +58,7 @@ Para validar la matriz completa usa Python y Node.js 24. Vuelve a generar el ser
 
 ~~~sh
 python3 tools/languages/index.py
-node --test generator/firmware-languages.test.mjs tests/custom-modes.test.mjs
+node --test generator/firmware-languages.test.mjs
 python3 tools/make_pwa.py --worker-only
 ~~~
 

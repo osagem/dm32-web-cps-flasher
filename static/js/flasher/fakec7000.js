@@ -24,14 +24,14 @@
 //
 // The stock firmware and codec here are random bytes shaped like the real ones: no vendor code is in RadioFoundry.
 
-import { concat, crc32, le32, sha256, sleep, u32le } from "./bytes.js?v=c16ffd9bbf";
-import { frame, parseFrames } from "./link.js?v=c16ffd9bbf";
-import { ACK, NAK, CRC_REQ, STX, EOT, BLOCK, HEADER_BLOCK, xmodem } from "./bfloader.js?v=c16ffd9bbf";
-import { encodeBlock } from "./lz4.js?v=c16ffd9bbf";
-import { CRASH_BOOT_SOFT, CRASH_SOFT_MARK, STUB_MAGIC, SSI_PROG, SYS_SOFT_RSTN, TIMER2_VALUE, WDT_EN, ROM_FLAG, hasRomFlag } from "./stub.js?v=45dbaf244e";
-import { HIJACK, STUB_WINDOW, BUILDS, FLASH_BASE } from "./usmart.js?v=45dbaf244e";
-import { rng, randomBytes } from "./fake.js?v=45dbaf244e";
-import { sigBytes } from "./c7000.js?v=45dbaf244e";
+import { concat, crc32, le32, sha256, sleep, u32le } from "./bytes.js?v=b13dcbcbc9";
+import { frame, parseFrames } from "./link.js?v=ab8ab4c72f";
+import { ACK, NAK, CRC_REQ, STX, EOT, BLOCK, HEADER_BLOCK, xmodem } from "./bfloader.js?v=26227f3553";
+import { encodeBlock } from "./lz4.js?v=047bf2e6c1";
+import { CRASH_BOOT_SOFT, CRASH_SOFT_MARK, STUB_MAGIC, SSI_PROG, SYS_SOFT_RSTN, TIMER2_VALUE, WDT_EN, ROM_FLAG, hasRomFlag } from "./stub.js?v=1575d7e48b";
+import { HIJACK, STUB_WINDOW, BUILDS, FLASH_BASE } from "./usmart.js?v=717756a9c8";
+import { rng, randomBytes } from "./fake.js?v=7117d99dcc";
+import { sigBytes } from "./c7000.js?v=9159bf442b";
 
 const SECTOR = 4096, OK = 0x05, BADSUM = 0x0A, BADOP = 0x0B;
 const sum8 = (b) => b.reduce((a, x) => (a + x) & 0xFF, 0);

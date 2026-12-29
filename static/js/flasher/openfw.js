@@ -17,11 +17,11 @@
 // Which radios: a board with CPS radio types ([cps] in board.toml) that installs through its USB bootloader with a
 // known key (family usb-dfu, key_sha256). Everything else about the radio comes from the board data.
 
-import { hex, sha256 } from "./bytes.js?v=c16ffd9bbf";
-import { LinkError, parseRadioInfo, flashBytes, RADIO_INFO_LEN } from "./link.js?v=c16ffd9bbf";
-import { findKey } from "./bootkey.js?v=c16ffd9bbf";
-import { fromFlash, fromMoved } from "./stockfw.js?v=c16ffd9bbf";
-import { profilesFor } from "./codecsave.js?v=c16ffd9bbf";
+import { hex, sha256 } from "./bytes.js?v=b13dcbcbc9";
+import { LinkError, parseRadioInfo, flashBytes, RADIO_INFO_LEN } from "./link.js?v=ab8ab4c72f";
+import { findKey } from "./bootkey.js?v=f6d3a578e1";
+import { fromFlash, fromMoved } from "./stockfw.js?v=7d8cb799b6";
+import { profilesFor } from "./codecsave.js?v=a88c12b362";
 
 export const CLIP = 2045;			// the most an R request asks (open-firmware-cps.md 2.1)
 export const VFO = [0x7590, 0x7600];		// area 1's live VFO overlay (2.2)

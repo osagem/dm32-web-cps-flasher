@@ -4,6 +4,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { initialLanguage, languages, localizedRelease, matchesLanguage } from "../static/js/flasher/languages.js";
+import { preferredFirmwarePreset } from "../static/js/flasher/custommodes.js";
 import { verify } from "../static/js/flasher/manifest.js";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url));
@@ -15,6 +16,8 @@ const { radios } = json("data/radios.json");
 
 test("the site catalog carries only DM32 presets and English and Japanese language packs", () => {
 	assert.ok(releases.length > 1, "the DM32 presets stay published");
+	assert.deepEqual(releases.map((r) => r.variant).sort(), ["dmr-fm", "full", "multimode", "p25-phase2"]);
+	assert.ok(releases.every((r) => !r.variant.startsWith("modes-")), "modes-* presets are not published");
 	assert.equal(radios.length, 1);
 	assert.equal(radios[0].id, "dm32");
 	assert.deepEqual(codes, ["en", "ja"]);
@@ -67,6 +70,14 @@ test("all localized English and Japanese images pass the same model, codec and m
 		}
 		assert.equal(hashes.size, codes.length);
 	}
+});
+
+test("the update flow keeps a published installed preset and falls back to Full", () => {
+	assert.equal(preferredFirmwarePreset(releases, "dm32"), "full");
+	for (const variant of ["full", "p25-phase2", "dmr-fm", "multimode"])
+		assert.equal(preferredFirmwarePreset(releases, "dm32", variant), variant);
+	assert.equal(preferredFirmwarePreset(releases, "dm32", "custom"), "full");
+	assert.equal(preferredFirmwarePreset(releases, "dm32", "modes-cw"), "full");
 });
 
 test("no implicit fallback on missing packs or changed source releases", () => {

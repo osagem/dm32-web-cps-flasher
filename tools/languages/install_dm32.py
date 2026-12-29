@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Install a complete, digest-checked DM32 language archive in a staging checkout."""
+"""Install the English and Japanese DM32 language packs from a digest-checked archive in a staging checkout."""
 import argparse
 from hashlib import file_digest
 from pathlib import Path

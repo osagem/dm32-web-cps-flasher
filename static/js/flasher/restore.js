@@ -15,12 +15,12 @@
 //                   it was. Writing the whole SPI flash back needs a firmware command that doesn't exist yet
 //                   (docs/dev/web-flasher.md "Restore"), so the flasher reports what differs instead of guessing.
 
-import { RESTORE, makePlan } from "./plan.js?v=c16ffd9bbf";
-import { overlapping as protectOverlap } from "./protect.js?v=c16ffd9bbf";
-import { stockApplication } from "./stockfw.js?v=c16ffd9bbf";
-import { CODEPLUG_SPAN } from "./backup.js?v=45dbaf244e";
-import { TFTP_SIZE } from "../codeplug/image.js?v=c16ffd9bbf";
-import { classify } from "../codeplug/detect.js?v=d2dd5fb3ba";
+import { RESTORE, makePlan } from "./plan.js?v=4dc70dac23";
+import { overlapping as protectOverlap } from "./protect.js?v=1c1112e912";
+import { stockApplication } from "./stockfw.js?v=7d8cb799b6";
+import { CODEPLUG_SPAN } from "./backup.js?v=24b1a81d72";
+import { TFTP_SIZE } from "../codeplug/image.js?v=2a70261a72";
+import { classify } from "../codeplug/detect.js?v=d688c70087";
 
 export class RestoreError extends Error {}
 

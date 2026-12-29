@@ -10,7 +10,7 @@ Before writing, confirm the model, power and band. Keep backups of your codeplug
 
 Only use these steps if you want to compile your own image. Download the flasher repository and run commands from its root on Linux or WSL. Install Git, Python 3.11 or later, GNU Make, GCC and G++. Put the C-SKY GCC 14.3.0 toolchain with newlib on PATH. The [firmware repository](https://github.com/donttellmeimcute/DM32-nxdn-p25) includes the bootstrap scripts. Internet access is required to fetch the pinned sources.
 
-To build Full in English or Japanese, run the corresponding command.
+To build a published preset (for example Full) in English or Japanese, run the corresponding command.
 
 ~~~sh
 python3 tools/languages/build.py --board dm32 --variant full --lang en --out dist
@@ -21,4 +21,4 @@ The binary and its manifest are under `dist/dm32/<variant>/<language>/`. Omit `-
 
 ## Release checks
 
-GitHub Actions builds the published DM32 preset against the commit in its release manifest. The flasher imports the complete archive together with the corresponding firmware and editor. It verifies the archive digest, board, version, enabled and disabled features, language, memory layout and individual binary hashes before publishing.
+GitHub Actions builds the published DM32 preset against the commit in its release manifest. The flasher imports the English and Japanese packs for the published DM32 presets from the complete archive together with the corresponding firmware and editor. It verifies the archive digest, board, version, enabled and disabled features, language, memory layout and individual binary hashes before publishing.
