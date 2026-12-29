@@ -22,6 +22,12 @@ class OfflineBundle(unittest.TestCase):
         for pattern in ("test_serve_flasher_tle.py", "test_offline_bundle.py"):
             self.assertIn(f"-p {pattern}", workflow)
 
+    def test_publish_runs_the_editor_and_ble_tests(self):
+        workflow = (ROOT / ".github/workflows/publish-flasher.yml").read_text(encoding="utf-8")
+        for name in ("tests/radio-options.test.mjs", "tests/codeplug-ble.test.mjs",
+                     "tests/bluetooth-flasher.test.mjs", "tests/serial-cable-filters.test.mjs"):
+            self.assertIn(name, workflow)
+
     def test_sync_firmware_commits_the_standalone_page(self):
         script = (ROOT / "tools/offline_zip.py").read_text(encoding="utf-8")
         self.assertIn("downloads/codeplug-editor-en-ble.html", script)
