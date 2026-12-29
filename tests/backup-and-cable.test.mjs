@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { completeBackup } from "../static/js/flasher/c7000ui.js";
+import { completeBackup, needsFullBackup } from "../static/js/flasher/c7000ui.js";
 import { MEM } from "../static/js/flasher/stub.js";
 import { totalSize, dataMemSize } from "../static/js/flasher/c7000.js";
 const json = (path) => JSON.parse(readFileSync(new URL("../data/" + path + ".json", import.meta.url)));
@@ -68,3 +68,13 @@ for (const module of ["../static/js", "../static/cps/" + digest + "/js"]) {
 		}
 	});
 }
+
+test("DM36 skips forced backup only for identified, opted-out updates", () => {
+ const state = {radio:{flash:{experimental:true, board:"dm36"}}, board:json("flash-dm36").boards.dm36, task:"update"};
+ const c = {model:"dm36", rfoundry:{git:"abcd1234",board:"Baofeng DM-36"}};
+ assert.equal(needsFullBackup(state,c),false);
+ for (const change of [{task:"install"},{updateBackup:true},{board:null}])
+  assert.equal(needsFullBackup({...state,...change},c),true);
+ for (const change of [{model:null},{rfoundry:null},{rfoundry:{board:"dm32",git:"abcd1234"}}])
+  assert.equal(needsFullBackup(state,{...c,...change}),true);
+});

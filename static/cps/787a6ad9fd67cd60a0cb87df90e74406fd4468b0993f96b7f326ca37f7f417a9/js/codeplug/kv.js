@@ -21,6 +21,11 @@ export const ID_MAX = 16776415;
 // bool, enum or id), the bytes a writer stores and the setting's range. A key's meaning never changes. A new key is
 // a row here, a row in the spec's table and a field on the Radio tab; decoding, encoding and validation follow the row
 export const KEYS = [
+	{ name: "splashSeconds", key: 13, type: "uint", size: 1, min: 1, max: 10 },
+	{ name: "hideClock", key: 14, type: "bool", size: 1, min: 0, max: 1 },
+	{ name: "fmBusy", key: 15, type: "bool", size: 1, min: 0, max: 1 },
+	{ name: "tmoLock", key: 16, type: "bool", size: 1, min: 0, max: 1 },
+	...Array.from({ length: 4 }, (_, i) => ({ name: "quickMsg" + i, key: 17 + i, type: "message", min: 1, max: 32 })),
 	{ name: "arsServer", key: 0x0001, type: "id", size: 4, min: 0, max: ID_MAX },
 	{ name: "ipGateway", key: 0x0002, type: "id", size: 4, min: 0, max: ID_MAX },
 	{ name: "callEndTone", key: 0x0003, type: "bool", size: 1, min: 0, max: 1 },
@@ -232,6 +237,7 @@ export function dedupe(entries) {
 
 // Whether v is a value row's setting takes: a bool is true or false, the others an integer in the row's range
 export function keyValid(row, v) {
+	if (row.type === "message") return typeof v === "string" && /^[ -~]{1,32}$/.test(v);
 	return row.type === "bool" ? typeof v === "boolean" : Number.isInteger(v) && v >= row.min && v <= row.max;
 }
 
@@ -240,6 +246,10 @@ export function keyValid(row, v) {
 // absent (3.1). A shorter value zero-extends, an int sign-extends from its stored length
 export function getKey(entries, row) {
 	const v = getValue(entries, row.key);
+	if (row.type === "message") {
+		const text = v && v.length <= 32 ? String.fromCharCode(...v) : null;
+		return keyValid(row, text) ? text : null;
+	}
 	if (!v || v.length === 0 || v.length > SCALAR_MAX) return null;
 	if (row.type === "bool") return v.some((x) => x !== 0);
 	const fill = row.type === "int" && (v[v.length - 1] & 0x80) ? 0xFF : 0;
@@ -255,6 +265,7 @@ export function getKey(entries, row) {
 
 // The value a writer stores for a scalar: row.size bytes, little endian. A scalar is written whole (4)
 export function keyValue(row, v) {
+	if (row.type === "message") return new TextEncoder().encode(v);
 	const n = row.type === "bool" ? (v ? 1 : 0) : v;
 	return Uint8Array.from({ length: row.size }, (_, i) => Math.floor(n / 2 ** (8 * i)) & 0xFF);
 }

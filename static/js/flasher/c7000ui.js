@@ -76,7 +76,14 @@ const LOADERS = {
 		appMax: C().app_end - C().app_start, appStart: C().app_start, protect: C().boards[boardId()].protect }) },
 };
 const updateMode = () => !!LOADERS[flash().update_mode];
-const requireFullBackup = () => flash().experimental === true;
+// Only a matching live RadioFoundry probe may take the normal update path.
+export function needsFullBackup(state, c) {
+	const f = state.radio.flash;
+	if (f.experimental !== true) return false;
+	return !(f.board === "dm36" && state.task === "update" && !state.updateBackup &&
+		c.model === "dm36" && c.rfoundry?.git && state.board?.debuglink_names?.includes(c.rfoundry.board));
+}
+const requireFullBackup = () => needsFullBackup(S(), session());
 // The DB25-D stores its data on NAND and correctly declares zero bytes of SPI NOR.
 // Verify the same full memory spans the connected stub was asked to read.
 export function completeBackup(c, board, programBytes, dataBytes) {

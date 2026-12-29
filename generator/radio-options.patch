@@ -1,0 +1,63 @@
+--- a/static/js/codeplug/kv.js
++++ b/static/js/codeplug/kv.js
+@@ -22,4 +22,9 @@
+ // a row here, a row in the spec's table and a field on the Radio tab; decoding, encoding and validation follow the row
+ export const KEYS = [
++	{ name: "splashSeconds", key: 13, type: "uint", size: 1, min: 1, max: 10 },
++	{ name: "hideClock", key: 14, type: "bool", size: 1, min: 0, max: 1 },
++	{ name: "fmBusy", key: 15, type: "bool", size: 1, min: 0, max: 1 },
++	{ name: "tmoLock", key: 16, type: "bool", size: 1, min: 0, max: 1 },
++	...Array.from({ length: 4 }, (_, i) => ({ name: "quickMsg" + i, key: 17 + i, type: "message", min: 1, max: 32 })),
+ 	{ name: "arsServer", key: 0x0001, type: "id", size: 4, min: 0, max: ID_MAX },
+ 	{ name: "ipGateway", key: 0x0002, type: "id", size: 4, min: 0, max: ID_MAX },
+@@ -233,4 +238,5 @@
+ // Whether v is a value row's setting takes: a bool is true or false, the others an integer in the row's range
+ export function keyValid(row, v) {
++	if (row.type === "message") return typeof v === "string" && /^[ -~]{1,32}$/.test(v);
+ 	return row.type === "bool" ? typeof v === "boolean" : Number.isInteger(v) && v >= row.min && v <= row.max;
+ }
+@@ -241,4 +247,8 @@
+ export function getKey(entries, row) {
+ 	const v = getValue(entries, row.key);
++	if (row.type === "message") {
++		const text = v && v.length <= 32 ? String.fromCharCode(...v) : null;
++		return keyValid(row, text) ? text : null;
++	}
+ 	if (!v || v.length === 0 || v.length > SCALAR_MAX) return null;
+ 	if (row.type === "bool") return v.some((x) => x !== 0);
+@@ -256,4 +266,5 @@
+ // The value a writer stores for a scalar: row.size bytes, little endian. A scalar is written whole (4)
+ export function keyValue(row, v) {
++	if (row.type === "message") return new TextEncoder().encode(v);
+ 	const n = row.type === "bool" ? (v ? 1 : 0) : v;
+ 	return Uint8Array.from({ length: row.size }, (_, i) => Math.floor(n / 2 ** (8 * i)) & 0xFF);
+--- a/static/js/editor/app.js
++++ b/static/js/editor/app.js
+@@ -574,5 +574,5 @@
+ 	const areaKey = (name) => (v) => parseAreaKey(KEYS.find((row) => row.name === name), v, t);
+ 	// a bool kept as a key of the settings area: Not set (an absent key, the radio keeps its own), On or Off
+-	const onOff = (key, label) => {
++	const onOff = (key, label, help = t("editor.general.tone_help")) => {
+ 		const sel = h("select", { id: "g-" + key },
+ 			h("option", { value: "" }, t("editor.general.not_set")),
+@@ -583,5 +583,5 @@
+ 			() => (S.model.general = { ...S.model.general, [key]: sel.value === "" ? null : sel.value === "1" })));
+ 		return h("div", { class: "form-row" }, h("label", { for: "g-" + key }, label), sel,
+-			h("span", { class: "small muted" }, t("editor.general.tone_help")));
++			h("span", { class: "small muted" }, help));
+ 	};
+ 	// one section: a heading and its fields in a grid
+@@ -657,4 +657,13 @@
+ 				onOff("batteryTone", t("editor.general.battery_tone")),
+ 				onOff("txDenyTone", t("editor.general.tx_deny_tone"))),
++			section(t("editor.dm32.options"),
++				field("splashSeconds", t("editor.dm32.splash"), 2, null, areaKey("splashSeconds")),
++				onOff("hideClock", t("editor.dm32.clock"), ""),
++				onOff("fmBusy", t("editor.dm32.busy"), t("editor.dm32.busyHelp")),
++				onOff("tmoLock", t("editor.dm32.lock"), t("editor.dm32.lockHelp"))),
++			section(t("editor.dm32.messages"),
++				...Array.from({ length: 4 }, (_, i) => field("quickMsg" + i, "DMR " + (i + 1), 32,
++					t("editor.dm32.messageHelp"), (v) => /^[ -~]{0,32}$/.test(v) ?
++						{ value: v || null } : { error: t("editor.dm32.messageHelp") }))),
+ 			signalingTones(g),
+ 			section(t("editor.general.section_network"),

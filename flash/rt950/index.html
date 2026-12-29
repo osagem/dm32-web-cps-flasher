@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffe3ee">
   <title>RT-950 Pro Firmware Flasher</title>
-  <link rel="stylesheet" href="style.css?v=rosa150e-udn6">
+  <link rel="stylesheet" href="style.css?v=rosa150e-udn8">
   <link rel="icon" href="../../static/img/favicon-lyra.png">
 </head>
 <body>
@@ -103,7 +103,7 @@
         <div id="rosa-release">
           <div class="edition">
             <div class="release-info">
-              <strong>Rosa 1.50e UDN6</strong>
+              <strong>Rosa 1.50e UDN8</strong>
               <span id="edition-name">Web edition · No SSB</span>
               <span id="pending-info" role="status">Web download pending. You can install a local .BTF file.</span>
             </div>
@@ -137,7 +137,7 @@
             <button id="voice-remove" type="button" class="secondary" hidden>Remove tables</button>
             <p id="voice-status" role="status" aria-live="polite"></p>
           </div>
-          <p id="rosa-changes" class="muted">Press * then 7 to scan the active VFO or selected zone. Scanning pauses when squelch opens. YSF DN reduces background noise. YSF VW improves receive timing and keeps the first words of a call on the low-power 430/432 MHz hotspot pair. P25 spreads voice encoding across audio blocks to prevent cutouts while speaking. NXDN48 and NXDN96 keep the display steady and recover from a missed block without retuning. On DMR reception, volume rises more slowly between syllables and recovers during quiet gaps to keep soft speech audible. The DMR filter reduces microphone noise, preserves soft consonants and sends standard silence during pauses on direct calls and the calibrated hotspot. If the repeater drops a voice block, Rosa fades the last sound over up to 60 ms. Rosa Link recovers late DMR packets at call boundaries and adjusts playback gain gradually. In TETRA, “TMO clock CRC OK” confirms timing across two sets of bursts. Clear speech requires valid signaling and local codebooks. From the home screen use OK → 4 for P25 Phase 2, OK → 5 for TMO and OK → 6 for DMO. Select Genderfluid in Settings → Theme. The Rosa Link waterfall, UHF duplex and FM on CB remain available. RX covers 0.150–999 MHz, digital from 18 MHz. TX OFF marks an inactive target. UHF TX up to 520 MHz depends on calibration. Start at low power. Users have reported shutdowns on high.</p>
+          <p id="rosa-changes" class="muted">Press * then 7 to scan the active VFO or selected zone. Scanning pauses when squelch opens. YSF DN reduces background noise from the internal microphone while preserving the start of each word. YSF VW improves receive timing and keeps the first words of a call on the low-power 430/432 MHz hotspot pair. P25 spreads voice encoding across audio blocks to prevent cutouts while speaking. NXDN48 and NXDN96 keep the display steady and recover from a missed block without retuning. On DMR reception, volume rises more slowly between syllables and recovers during quiet gaps to keep soft speech audible. The DMR filter reduces microphone noise, preserves soft consonants and sends standard silence during pauses on direct calls and the calibrated hotspot. If the repeater drops a voice block, Rosa fades the last sound over up to 60 ms. Rosa Link recovers late DMR packets at call boundaries and adjusts playback gain gradually. In TETRA, “TMO clock CRC OK” confirms timing across two sets of bursts. Clear speech requires valid signaling and local codebooks. From the home screen use OK → 4 for P25 Phase 2, OK → 5 for TMO and OK → 6 for DMO. Select Genderfluid in Settings → Theme. The Rosa Link waterfall, UHF duplex and FM on CB remain available. RX covers 0.150–999 MHz, digital from 18 MHz. TX OFF marks an inactive target. UHF TX up to 520 MHz depends on calibration. Start at low power. Users have reported shutdowns on high.</p>
           <span class="muted" id="source-status">GPLv3 · Source archive pending</span>
           <a class="source-link" href="rosa/Fuentes-Rosa-1.50e.zip" download="Fuentes-Rosa-1.50e.zip">Source code · GPLv3 (ZIP)</a>
         </div>
@@ -201,5 +201,5 @@
     </form>
   </dialog>
 </main>
-<script type="module" src="app.js?v=rosa150e-udn6"></script>
+<script type="module" src="app.js?v=rosa150e-udn8"></script>
 </body></html>

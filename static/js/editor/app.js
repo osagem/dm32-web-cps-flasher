@@ -505,7 +505,7 @@ function radioTab() {
 	// a number kept as a key of the settings area (kv.js KEYS): the row gives its range, empty is an absent key
 	const areaKey = (name) => (v) => parseAreaKey(KEYS.find((row) => row.name === name), v, t);
 	// a bool kept as a key of the settings area: Not set (an absent key, the radio keeps its own), On or Off
-	const onOff = (key, label) => {
+	const onOff = (key, label, help = t("editor.general.tone_help")) => {
 		const sel = h("select", { id: "g-" + key },
 			h("option", { value: "" }, t("editor.general.not_set")),
 			h("option", { value: "1" }, t("editor.general.on")),
@@ -514,7 +514,7 @@ function radioTab() {
 		sel.addEventListener("change", () => change(t("editor.undo.edit"),
 			() => (S.model.general = { ...S.model.general, [key]: sel.value === "" ? null : sel.value === "1" })));
 		return h("div", { class: "form-row" }, h("label", { for: "g-" + key }, label), sel,
-			h("span", { class: "small muted" }, t("editor.general.tone_help")));
+			h("span", { class: "small muted" }, help));
 	};
 	// one section: a heading and its fields in a grid
 	const section = (title, ...children) => h("div", {},
@@ -588,6 +588,15 @@ function radioTab() {
 				onOff("totWarnTone", t("editor.general.tot_warn_tone")),
 				onOff("batteryTone", t("editor.general.battery_tone")),
 				onOff("txDenyTone", t("editor.general.tx_deny_tone"))),
+			section(t("editor.dm32.options"),
+				field("splashSeconds", t("editor.dm32.splash"), 2, null, areaKey("splashSeconds")),
+				onOff("hideClock", t("editor.dm32.clock"), ""),
+				onOff("fmBusy", t("editor.dm32.busy"), t("editor.dm32.busyHelp")),
+				onOff("tmoLock", t("editor.dm32.lock"), t("editor.dm32.lockHelp"))),
+			section(t("editor.dm32.messages"),
+				...Array.from({ length: 4 }, (_, i) => field("quickMsg" + i, "DMR " + (i + 1), 32,
+					t("editor.dm32.messageHelp"), (v) => /^[ -~]{0,32}$/.test(v) ?
+						{ value: v || null } : { error: t("editor.dm32.messageHelp") }))),
 			signalingTones(g),
 			section(t("editor.general.section_network"),
 				field("arsServer", t("editor.general.ars_server"), 8, t("editor.general.ars_server_help"), areaKey("arsServer")),
