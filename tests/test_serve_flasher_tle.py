@@ -107,6 +107,42 @@ class ServeFlasherTleTest(unittest.TestCase):
         status, _, body = self.get("/index.html")
         self.assertEqual((status, body), (200, "ok"))
 
+    def test_a_cache_write_failure_still_serves_the_fetched_bulletin(self):
+        # data/amsat-tle.txt cannot be written: the request must still return what was fetched.
+        self.cache = Path(self.tmp.name) / "readonly"
+        self.cache.write_text("not a directory", encoding="utf-8")
+        self.cache = self.cache / "amsat-tle.txt"
+        handler = type("TleSiteNoCache", (serve_flasher.LocalSite,), {
+            "tle_url": "http://127.0.0.1:%d/daily-bulletin.txt" % self.upstream.server_port,
+            "tle_cache": self.cache,
+        })
+        server = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", 0), functools.partial(handler, directory=str(self.site_dir)))
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with urllib.request.urlopen("http://127.0.0.1:%d/data/amsat-tle.txt" % server.server_port, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read().decode("utf-8"), BULLETIN)
+
+    def test_head_falls_back_to_the_cached_copy_without_a_body(self):
+        self.cache.parent.mkdir(parents=True)
+        self.cache.write_text(BULLETIN, encoding="utf-8")
+        Upstream.status = 503
+        request = urllib.request.Request(self.base + "/data/amsat-tle.txt", method="HEAD")
+        with urllib.request.urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers["Content-Length"], str(len(BULLETIN.encode("utf-8"))))
+            self.assertEqual(response.read(), b"")
+
+    def test_rejects_an_oversized_bulletin_and_keeps_the_cache(self):
+        self.cache.parent.mkdir(parents=True)
+        self.cache.write_text(BULLETIN, encoding="utf-8")
+        Upstream.body = BULLETIN + ("\n" + "x" * 1000000)
+        status, _, body = self.get("/data/amsat-tle.txt")
+        self.assertEqual((status, body), (200, BULLETIN))
+        self.assertEqual(self.cache.read_text(encoding="utf-8"), BULLETIN)
+
     def test_head_fetches_like_get_without_a_body(self):
         request = urllib.request.Request(self.base + "/data/amsat-tle.txt", method="HEAD")
         with urllib.request.urlopen(request, timeout=5) as response:
