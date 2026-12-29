@@ -9,7 +9,7 @@ import { pushSatelliteBundle } from "./satellite-radio.js?v=67e7cc3451";
 import {
 	Link, LinkError, SerialStream, RFOUNDRY_USB, browserErrorKey, probe, serialApi, serialSupported,
 } from "./flasher/link.js";
-import { BleStream, bleSupported, probeBle } from "./codeplug/ble.js?v=babdbaa8fb";
+import { BleStream, bleSupported, probeBle } from "./codeplug/ble.js?v=f3eb8abd4b";
 import { page } from "./i18n.js";
 
 const { t } = page;

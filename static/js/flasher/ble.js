@@ -23,6 +23,9 @@ const MAX_BUFFER = 262144;
 const MAX_WRITE_QUEUE = 262144;
 const OPERATION_TIMEOUT = 10000;
 const WRITE_GAP_MS = 2;
+// Some adapters need a moment after GATT connect before they answer service discovery (the DX32/BH7JAG modules
+// can otherwise leave getPrimaryService pending until the operation timeout).
+const CONNECT_SETTLE_MS = 300;
 // How long the line must stay quiet after the connection banner before the stream is handed over
 const BANNER_QUIET_MS = 120;
 // CPS reply chunks the radio and the adapter carry well over BLE (the editor uses the same 384)
@@ -39,7 +42,7 @@ const log = (what, data) => console.info(`[BLE] ${what}`, ...(data === undefined
 
 export class BleStream {
 	constructor(device, adapter = DX32, { operationTimeout = OPERATION_TIMEOUT, writeGap = WRITE_GAP_MS,
-		chunk = adapter.chunk, settleMs = adapter.settleMs } = {}) {
+		chunk = adapter.chunk, settleMs = adapter.settleMs, connectSettleMs = CONNECT_SETTLE_MS } = {}) {
 		this.device = device;
 		this.adapter = adapter;
 		this.transport = "bluetooth";
@@ -61,6 +64,7 @@ export class BleStream {
 		this.writeGap = writeGap;
 		this.chunk = chunk;
 		this.settleMs = settleMs;
+		this.connectSettleMs = connectSettleMs;
 		this.queued = 0;
 		this.notifyMax = 0;
 		this.notifyCount = 0;
@@ -126,8 +130,12 @@ export class BleStream {
 			try {
 				log("opening", { attempt, name: device?.name });
 				stream = new BleStream(device, DX32, options);
+				log("connecting gatt");
 				const server = await stream.operation(device.gatt.connect());
 				log("gatt connected");
+				if (stream.connectSettleMs) await stream.operation(sleep(stream.connectSettleMs));
+				if (stream.closed || stream.lost) throw stream.fault || disconnected();
+				log("discovering service", { service: stream.adapter.service, waitMs: stream.connectSettleMs });
 				let service;
 				try {
 					service = await stream.operation(server.getPrimaryService(stream.adapter.service));
@@ -135,6 +143,7 @@ export class BleStream {
 					if (e?.name === "NetworkError") throw e;
 					throw new DOMException(`The selected Bluetooth device (${device?.name || "unnamed"}) has no transparent data service (FFE0).`, "NotSupportedError");
 				}
+				log("service found", { service: service?.uuid });
 				stream.tx = await stream.operation(service.getCharacteristic(stream.adapter.write));
 				stream.rx = await stream.operation(service.getCharacteristic(stream.adapter.notify));
 				const props = (c) => ["read", "write", "writeWithoutResponse", "notify", "indicate"]

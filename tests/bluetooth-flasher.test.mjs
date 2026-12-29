@@ -261,3 +261,22 @@ test("the update connect buttons ignore a second click while a connection is pen
 	assert.match(app, /const scanAllHandler = connect\(true, true\);/);
 	assert.match(app, /scanAll = btButton \? h\("a", \{ href: "#", onclick: \(ev\) => \{ ev\.preventDefault\(\); scanAllHandler\(ev\); \} \},/);
 });
+
+test("BleStream waits for GATT services to settle after connecting", async () => {
+	const device = fakeDevice();
+	const connect = device.gatt.connect.bind(device.gatt);
+	let connectedAt = 0;
+	device.gatt.connect = async () => {
+		const server = await connect();
+		connectedAt = Date.now();
+		const lookup = server.getPrimaryService.bind(server);
+		server.getPrimaryService = async (uuid) => {
+			if (Date.now() - connectedAt < 15) throw new DOMException("services not ready", "NetworkError");
+			return lookup(uuid);
+		};
+		return server;
+	};
+	const stream = await BleStream.open(device, { settleMs: 0, writeGap: 0, connectSettleMs: 25 });
+	assert.equal(device.rx.started, true);
+	await stream.close();
+});

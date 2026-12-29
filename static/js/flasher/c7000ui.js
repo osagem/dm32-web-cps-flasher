@@ -19,7 +19,7 @@
 import { h, t, notice, button, panel, progressBar, logBox, download, filePicker, localTime, partNames } from "./dom.js?v=b9c5f1491f";
 import { hex, sha256, sleep } from "./bytes.js?v=b13dcbcbc9";
 import { SerialStream, Link, CableError, probe, serialSupported, serialApi, knownRadioPort, grantedPorts, serialChooserOptions } from "./link.js?v=ab8ab4c72f";
-import { BleStream, bluetoothSupported } from "./ble.js?v=c7ae38adb3";
+import { BleStream, bluetoothSupported } from "./ble.js?v=96ec84d809";
 import { Stub, stubImages, univForBoard, StubError, DONE_LED, MEM, ROM_REPEAT, hasRomFlag } from "./stub.js?v=1575d7e48b";
 import * as c7 from "./c7000.js?v=9159bf442b";
 import { openVendorFile, describe as describeVendorFile, analysisCandidate, whyNot } from "./vendorfile.js?v=8d80421c4b";

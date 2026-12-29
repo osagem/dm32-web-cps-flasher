@@ -15,6 +15,8 @@ const MAX_WRITE_QUEUE = 16384;
 const BANNER_QUIET_MS = 120;
 const OPERATION_TIMEOUT = 10000;
 const WRITE_GAP_MS = 2;
+// Some adapters need a moment after GATT connect before they answer service discovery.
+const CONNECT_SETTLE_MS = 300;
 // Transparent adapters answer an area 9 CPS read in about 55 ms (DX32) to 180 ms (BF_Writer): 3 s is ample, and keeps a
 // silent radio (wrong device, radio off) from waiting out the 20 s Bluetooth link timeout on every try.
 const AREA9_TIMEOUT = 3000;
@@ -106,7 +108,7 @@ async function chooseDevice() {
 
 export class BleStream {
 	constructor(device, adapter, { operationTimeout = OPERATION_TIMEOUT, writeGap = WRITE_GAP_MS,
-		settleMs = adapter.settleMs } = {}) {
+		settleMs = adapter.settleMs, connectSettleMs = CONNECT_SETTLE_MS } = {}) {
 		this.device = device;
 		this.adapter = adapter;
 		this.transport = "bluetooth";
@@ -123,6 +125,7 @@ export class BleStream {
 		this.fault = null;
 		this.operationTimeout = operationTimeout;
 		this.writeGap = writeGap;
+		this.connectSettleMs = connectSettleMs;
 		this.chunk = 240;
 		this.settleMs = settleMs;
 		this.queued = 0;
@@ -182,9 +185,14 @@ export class BleStream {
 			try {
 				log("opening", { attempt, name, adapter: adapter.name });
 				stream = new BleStream(device, adapter, options);
+				log("connecting gatt");
 				const server = await stream.operation(device.gatt.connect());
 				log("gatt connected");
+				if (stream.connectSettleMs) await stream.operation(sleep(stream.connectSettleMs));
+				if (stream.closed || stream.lost) throw stream.fault || disconnected();
+				log("discovering service", { service: adapter.service, waitMs: stream.connectSettleMs });
 				const service = await stream.operation(server.getPrimaryService(adapter.service));
+				log("service found", { service: service?.uuid });
 				stream.tx = await stream.operation(service.getCharacteristic(adapter.write));
 				stream.rx = await stream.operation(service.getCharacteristic(adapter.notify));
 				const rxOk = stream.rx.properties?.notify || stream.rx.properties?.indicate;

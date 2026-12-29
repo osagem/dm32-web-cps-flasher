@@ -31,7 +31,7 @@ import { validRef, refShort, firmwareName, betaLink } from "./version.js?v=74058
 import { verify, segments, forDevBuild } from "./manifest.js?v=ac2a524f9e";
 import { Dfu, DfuError, NormalModeError, WebUsbTransport, checkKey, usbSupported } from "./dfu.js?v=669d3e9be2";
 import { Link, LinkError, CableError, SerialStream, RFOUNDRY_USB, RFOUNDRY_NET, probe, whyNoAnswer, noAnswerKey, serialSupported, serialApi, browserErrorKey, knownRadioPort, serialChooserOptions } from "./link.js?v=ab8ab4c72f";
-import { BleStream, bluetoothSupported } from "./ble.js?v=c7ae38adb3";
+import { BleStream, bluetoothSupported } from "./ble.js?v=96ec84d809";
 import { readRadio, makeBundle, openBundle, bundleFolder, notBundle, bundleName, describeFirmware, CODEPLUG_SPAN } from "./backup.js?v=24b1a81d72";
 import { targets, planInternal, planStock, codeplugSectors, writeCodeplug, codeplugLayout } from "./restore.js?v=ae3b1d6f12";
 import { Selection } from "./select.js?v=1e7e6ec353";
@@ -43,7 +43,7 @@ import { codecSegments, loadCodec, readCodec, saveCodec } from "./codecsave.js?v
 import { FakeRadio, simulation, randomBytes, rng } from "./fake.js?v=7117d99dcc";
 import { t, tOr, num, LANG, ROOT, HOME, h, download, filePicker, progressBar, stopBars, logBox, notice, button, spinner, panel, localTime, partNames, barsRunning } from "./dom.js?v=b9c5f1491f";
 import { stepHistory } from "./stephistory.js?v=f06bcf949c";
-import * as c7ui from "./c7000ui.js?v=a4a01bd730";
+import * as c7ui from "./c7000ui.js?v=44d3a34af5";
 import { variantWarning, variantVerdict } from "./iapui.js?v=ce3ca1cb80";
 import { groups as variantGroups } from "./variant.js?v=aaf5930a92";
 import { FakeC7000, c7000Simulation, fakeC7000Options } from "./fakec7000.js?v=13207c2136";
