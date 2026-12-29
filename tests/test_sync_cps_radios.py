@@ -24,10 +24,12 @@ def site(phase2):
 
 class EditorStaging(unittest.TestCase):
     def test_flasher_asset_checks_run_on_the_assembled_site(self):
-        # The standalone editor archive has no flash/ directory, release record or fork-only BLE flasher module.
+        # The standalone editor archive has no flash/ directory, release record or fork-only BLE flasher module, and
+        # its staged codeplug page has no static/cps/<digest> tree for tests that follow the site's snapshot entry.
         for test in (ROOT / "tests").glob("*.test.mjs"):
             text = test.read_text(encoding="utf-8")
-            if any(ref in text for ref in ("../flash/", "../data/cps-release.json", "../static/js/flasher/ble.js")):
+            snapshot = "codeplug/index.html" in text and ("static\\/cps" in text or "static/cps" in text)
+            if snapshot or any(ref in text for ref in ("../flash/", "../data/cps-release.json", "../static/js/flasher/ble.js")):
                 with self.subTest(test=test.name):
                     self.assertIn(test.name, sync_cps.SITE_ONLY_TESTS)
 
