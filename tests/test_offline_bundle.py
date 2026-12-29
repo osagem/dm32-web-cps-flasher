@@ -33,6 +33,19 @@ class OfflineBundle(unittest.TestCase):
                      "editor.connection.ble"):
             self.assertIn(text, workflow)
 
+    def test_offline_copy_advertises_offline_bluetooth(self):
+        with ZipFile(ROOT / "downloads/dm32-codeplug-editor-offline.zip") as archive:
+            readme = archive.read("LEEME-README.txt").decode("utf-8")
+            pages = {lang: archive.read(f"codeplug-editor-{lang}.html").decode("utf-8") for lang in ("es", "en")}
+        self.assertIn("Bluetooth (BLE)", readme)
+        self.assertIn("osagem.github.io/dm32-web-cps-flasher/", readme)
+        self.assertNotIn("For USB or Bluetooth transfers use the site", readme)
+        for lang, html in pages.items():
+            self.assertIn("Bluetooth (BLE)", html, lang)
+            self.assertIn("editor.connection.ble", html, lang)
+            self.assertNotIn("Para transferir datos a la radio por USB o Bluetooth usa el sitio", html, lang)
+            self.assertNotIn("For radio transfers over USB or Bluetooth use the site", html, lang)
+
     def test_bundle_matches_a_fresh_render(self):
         # Merging a new editor without rebuilding the bundle leaves both bundled pages stale together; render them
         # from the checked-in site and compare, so the offline copy always carries the current editor (BLE included).
