@@ -22,6 +22,12 @@ class OfflineBundle(unittest.TestCase):
         for pattern in ("test_serve_flasher_tle.py", "test_offline_bundle.py"):
             self.assertIn(f"-p {pattern}", workflow)
 
+    def test_sync_firmware_commits_the_standalone_page(self):
+        script = (ROOT / "tools/offline_zip.py").read_text(encoding="utf-8")
+        self.assertIn("downloads/codeplug-editor-en-ble.html", script)
+        workflow = (ROOT / ".github/workflows/sync-firmware.yml").read_text(encoding="utf-8")
+        self.assertIn("downloads/codeplug-editor-en-ble.html", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -193,11 +193,14 @@ EN  Open codeplug-editor-en.html in any modern browser (double click, no server,
 
 if __name__ == "__main__":
     out = ROOT / "downloads/dm32-codeplug-editor-offline.zip"
-    out.parent.mkdir(exist_ok=True)
+    standalone = ROOT / "downloads/codeplug-editor-en-ble.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("LEEME-README.txt", README)
         for lang in ("es", "en"):
             html = page(lang)
             z.writestr(f"codeplug-editor-{lang}.html", html)
+            if lang == "en":
+                standalone.write_bytes(html.encode("utf-8"))
             print(f"codeplug-editor-{lang}.html: {len(html)} bytes")
     print(f"{out.relative_to(ROOT)}: {out.stat().st_size} bytes")
