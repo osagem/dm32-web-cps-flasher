@@ -685,7 +685,10 @@ if (existsSync(statePath)) {
 		const state = JSON.parse(readFileSync(statePath, "utf8"));
 		assert.ok(state.overlays.includes("ble-adapter"));
 		const digest = state.editor_digest.split(":")[1];
-		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.ble.denied", "editor.ble.disconnect", "editor.ble.firmware", "editor.radio_err.no_answer_ble"];
+		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.ble.denied", "editor.ble.disconnect", "editor.ble.firmware", "editor.radio_err.no_answer_ble",
+			// Upstream's DM32 display, quick message and lockout settings share these pages and the overlaid snapshot.
+			"editor.dm32.options", "editor.dm32.splash", "editor.dm32.clock", "editor.dm32.busy", "editor.dm32.busyHelp",
+			"editor.dm32.lock", "editor.dm32.lockHelp", "editor.dm32.messages", "editor.dm32.messageHelp"];
 		for (const path of ["codeplug/index.html", "en/codeplug/index.html"]) {
 			const text = readFileSync(new URL("../" + path, import.meta.url), "utf8");
 			assert.match(text, new RegExp(`static/cps/${digest}/js/editor/app\\.js\\?v=${digest.slice(0, 10)}`));
@@ -713,6 +716,11 @@ if (existsSync(statePath)) {
 		assert.match(transport, /if \(this\.stream\?\.isBleAdapter && \(this\.probe\?\.debugLink === false \|\| this\.link\.bleStorage === null\)\) return null;/);
 		assert.match(transport, /import \{ Link, LinkError, probe, whyNoAnswer \} from "\.\.\/flasher\/link\.js";/);
 		assert.match(transport, /if \(this\.stream\?\.isBleAdapter\) return this\.probe\.chip\?\.uid \?\? "ble";/);
+		// The overlaid snapshot keeps upstream's radio-options overlay (DM32 display and quick message keys).
+		const kv = readFileSync(new URL(`../static/cps/${digest}/js/codeplug/kv.js`, import.meta.url), "utf8");
+		assert.match(kv, /name: "splashSeconds"/);
+		assert.match(kv, /name: "quickMsg" \+ i/);
+		assert.match(app, /editor\.dm32\.options/);
 
 		const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 		const entries = JSON.parse(worker.match(/const PRECACHE = (\[.*?\]);/s)[1]);
