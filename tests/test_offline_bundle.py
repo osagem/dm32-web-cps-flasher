@@ -46,10 +46,12 @@ class OfflineBundle(unittest.TestCase):
             self.assertIn("editor.connection.ble", fresh, lang)
             self.assertIn("editor.dm32.options", fresh, lang)
 
-    def test_publish_runs_the_editor_and_ble_tests(self):
+    def test_publish_runs_all_site_tests(self):
+        # A hand-maintained test list drifts: run every tests/*.test.mjs and keep the generator suites explicit.
         workflow = (ROOT / ".github/workflows/publish-flasher.yml").read_text(encoding="utf-8")
-        for name in ("tests/radio-options.test.mjs", "tests/codeplug-ble.test.mjs",
-                     "tests/bluetooth-flasher.test.mjs", "tests/serial-cable-filters.test.mjs"):
+        self.assertIn("tests/*.test.mjs", workflow)
+        for name in ("generator/firmware-languages.test.mjs", "generator/bluetooth-cps.test.mjs",
+                     "generator/stock-dcs-bcd.test.mjs", "-p test_radio_locale.py"):
             self.assertIn(name, workflow)
 
     def test_sync_firmware_commits_the_standalone_page(self):

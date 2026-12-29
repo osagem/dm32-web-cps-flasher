@@ -46,6 +46,7 @@ jobs:
           python3 -m unittest discover -s tests -p test_rt950_overlay.py
           python3 -m unittest discover -s tests -p test_serve_flasher_tle.py
           python3 -m unittest discover -s tests -p test_offline_bundle.py
+          python3 -m unittest discover -s tests -p test_radio_locale.py
           python3 generator/test_p25_data.py
       - name: Sync and verify experimental releases
         env:
@@ -60,8 +61,8 @@ jobs:
               env -u GH_TOKEN bash tools/languages/sync_experimental.sh
             fi
             python3 generator/p25_data.py .
-            node --test generator/firmware-languages.test.mjs tests/extended-radio.test.mjs
-            node --test generator/auto-release-catalog.test.mjs generator/multiboard-auto.test.mjs generator/rt1000-auto.test.mjs generator/dm36-release.test.mjs generator/uv390-flasher.test.mjs generator/dm1701-flasher.test.mjs generator/md9600-flasher.test.mjs generator/bluetooth-cps.test.mjs tests/radio-codeplug-read.test.mjs tests/custom-modes.test.mjs tests/satellite-sync.test.mjs tests/phase2-flasher.test.mjs tests/rt950-cps.test.mjs tests/radio-options.test.mjs tests/codeplug-ble.test.mjs tests/bluetooth-flasher.test.mjs tests/serial-cable-filters.test.mjs generator/stock-dcs-bcd.test.mjs
+            node --test generator/firmware-languages.test.mjs
+            node --test generator/auto-release-catalog.test.mjs generator/multiboard-auto.test.mjs generator/rt1000-auto.test.mjs generator/dm36-release.test.mjs generator/uv390-flasher.test.mjs generator/dm1701-flasher.test.mjs generator/md9600-flasher.test.mjs generator/bluetooth-cps.test.mjs generator/stock-dcs-bcd.test.mjs tests/*.test.mjs
             git add -A data/firmware-languages.json firmware/languages/dm36 firmware/languages/mduv390-5w firmware/languages/mduv390-10w
             git add -A data/releases.json data/features.json data/radios.json firmware/dm36 firmware/uv390
             if git diff --cached --quiet; then
