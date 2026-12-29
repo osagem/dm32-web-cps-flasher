@@ -1083,32 +1083,42 @@ function updateView() {
 	const status = h("div");
 	const draw = () => {
 		if (!S.now?.probe) {
-			const connect = (bluetooth, allBluetooth = false) => async (ev) => {
-				const btn = ev?.currentTarget;
-				const siblings = btn ? [...document.querySelectorAll("button")] : [];
-				for (const b of siblings) b.disabled = true;
-				try {
-					await connectForUpdate(status, { bluetooth, allBluetooth });
-					status.replaceChildren();
-					render();
-				} catch (e) {
-					await dropSerial();
-					await c7ui.dropC7();
-					// the chooser closed without a pick: no error, only the way on for a radio it couldn't list
-					if (e?.name === "NotFoundError") {
-						console.info("[flash] chooser closed without a pick", bluetooth ? "Bluetooth" : "serial");
-						if (bluetooth) status.replaceChildren();
-						else status.replaceChildren(serialHelp());
-					} else status.replaceChildren(connectError(e), connectHelp(e, "flash.update.not_rfoundry"));
-				} finally {
-					for (const b of siblings) if (b.isConnected) b.disabled = false;
-				}
+			let scanAll = null;
+			const connect = (bluetooth, allBluetooth = false) => {
+				let busy = false;
+				return async (ev) => {
+					// The scan-all link is not a button: ignore clicks while a chooser or probe is already pending.
+					if (busy) return;
+					busy = true;
+					const btn = ev?.currentTarget;
+					const siblings = btn ? [...document.querySelectorAll("button")] : [];
+					for (const b of siblings) b.disabled = true;
+					if (scanAll) scanAll.setAttribute("aria-disabled", "true");
+					try {
+						await connectForUpdate(status, { bluetooth, allBluetooth });
+						status.replaceChildren();
+						render();
+					} catch (e) {
+						await dropSerial();
+						await c7ui.dropC7();
+						// the chooser closed without a pick: no error, only the way on for a radio it couldn't list
+						if (e?.name === "NotFoundError") {
+							console.info("[flash] chooser closed without a pick", bluetooth ? "Bluetooth" : "serial");
+							if (bluetooth) status.replaceChildren();
+							else status.replaceChildren(serialHelp());
+						} else status.replaceChildren(connectError(e), connectHelp(e, "flash.update.not_rfoundry"));
+					} finally {
+						for (const b of siblings) if (b.isConnected) b.disabled = false;
+						if (scanAll) scanAll.removeAttribute("aria-disabled");
+						busy = false;
+					}
+				};
 			};
 			const btButton = bluetoothSupported() ? button(t("flash.update.connect_bluetooth"), connect(true), { primary: true }) : null;
 			// main action (rightmost): the Bluetooth adapter when the browser has Web Bluetooth, else the cable
 			S.forward(btButton ? [button(t("flash.update.connect"), connect(false)), btButton]
 				: button(t("flash.update.connect"), connect(false), { primary: true }));
-			const scanAll = btButton ? h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); connect(true, true)(ev); } },
+			scanAll = btButton ? h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); connect(true, true)(ev); } },
 				t("flash.update.scan_all_bluetooth")) : null;
 			out.replaceChildren(panel(t("flash.update.title"), h("p", {}, t("flash.update.lead")),
 				h("ol", { class: "steps" }, h("li", {}, t("flash.update.step_on")), h("li", {}, t("flash.update.step_cable")),

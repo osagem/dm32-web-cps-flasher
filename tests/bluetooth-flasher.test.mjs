@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { BleStream, BLE_ADAPTERS, bluetoothSupported } from "../static/js/flasher/ble.js";
 import { Link, frame, parseFrames } from "../static/js/flasher/link.js";
@@ -249,4 +250,12 @@ test("BleStream records the write path it chose for diagnostics", async () => {
 	await b.write([1, 2, 3]);
 	assert.equal(b.writeMethod, "withoutResponse");
 	await b.close();
+});
+test("the update connect buttons ignore a second click while a connection is pending", () => {
+	const app = readFileSync(new URL("../static/js/flasher/app.js", import.meta.url), "utf8");
+	assert.match(app, /if \(busy\) return;\s*busy = true;/);
+	assert.match(app, /if \(scanAll\) scanAll\.setAttribute\("aria-disabled", "true"\);/);
+	assert.match(app, /if \(scanAll\) scanAll\.removeAttribute\("aria-disabled"\);\s*busy = false;/);
+	assert.match(app, /let scanAll = null;/);
+	assert.match(app, /scanAll = btButton \? h\("a", \{ href: "#", onclick: \(ev\) => \{ ev\.preventDefault\(\); connect\(true, true\)\(ev\); \} \},/);
 });
