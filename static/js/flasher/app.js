@@ -43,7 +43,7 @@ import { codecSegments, loadCodec, readCodec, saveCodec } from "./codecsave.js?v
 import { FakeRadio, simulation, randomBytes, rng } from "./fake.js?v=24bd7c5dda";
 import { t, tOr, num, LANG, ROOT, HOME, h, download, filePicker, progressBar, stopBars, logBox, notice, button, spinner, panel, localTime, partNames, barsRunning } from "./dom.js?v=b9c5f1491f";
 import { stepHistory } from "./stephistory.js?v=f06bcf949c";
-import * as c7ui from "./c7000ui.js?v=826ecff493";
+import * as c7ui from "./c7000ui.js?v=d0a6a46ffe";
 import { variantWarning, variantVerdict } from "./iapui.js?v=2e07bc476f";
 import { groups as variantGroups } from "./variant.js?v=aaf5930a92";
 import { FakeC7000, c7000Simulation, fakeC7000Options } from "./fakec7000.js?v=f254b7365a";

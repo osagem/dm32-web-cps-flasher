@@ -280,3 +280,15 @@ test("BleStream waits for GATT services to settle after connecting", async () =>
 	assert.equal(device.rx.started, true);
 	await stream.close();
 });
+
+test("the C7000 connect step offers the BLE transparent adapter, including for the restart task", () => {
+	const ui = readFileSync(new URL("../static/js/flasher/c7000ui.js", import.meta.url), "utf8");
+	assert.match(ui, /export function restartView\(\) \{\n\treturn connectPanel\(\(\) => \{\}, \{ restart: true \}\);/);
+	assert.match(ui, /async function openCable\(any = false, bluetooth = undefined\)/);
+	assert.match(ui, /if \(bluetooth === true\) c\.ble = true;/);
+	assert.match(ui, /button\(t\("flash\.c7\.connect\.choose_bluetooth"\), \(\) => start\(false, true\)/);
+	assert.match(ui, /const ble = !!S\(\)\.c7\?\.stream\?\.isBleAdapter;[\s\S]*?if \(ble\) await sleep\(300\);/);
+	const html = readFileSync(new URL("../en/flash/index.html", import.meta.url), "utf8");
+	const strings = JSON.parse(html.match(/id="i18n">(.*?)<\/script>/)[1]);
+	assert.match(strings["flash.c7.connect.choose_bluetooth"], /Bluetooth/);
+});

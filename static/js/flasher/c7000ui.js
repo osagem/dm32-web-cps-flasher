@@ -175,13 +175,17 @@ async function stale(c, { ask = false } = {}) {
 	return dead;
 }
 
-async function openCable(any = false) {
+// bluetooth: true for the Bluetooth button, false for a serial cable, undefined to keep the transport the session
+// already uses (the update task adopted a BLE stream, or a lost link is retried the same way)
+async function openCable(any = false, bluetooth = undefined) {
 	const c = session();
 	if (c.stream) return c.stream;
 	if (S().fakeC7) return (c.stream = S().fakeC7.stream);
+	if (bluetooth === true) c.ble = true;
+	else if (bluetooth === false) c.ble = false;
 	if (c.ble) {
-		// The update task reached the radio over a BLE transparent adapter; a lost link (the radio was switched off)
-		// reconnects the same way, not through a Web Serial chooser that can't open the module
+		// A BLE transparent adapter (DX32-PM1AT and clones) carries the same C7000 frames: a lost link reconnects the
+		// same way, not through a Web Serial chooser that can't open the module
 		if (!bluetoothSupported()) throw new Error(t("flash.err.no_bluetooth"));
 		ctx.useAdapter?.(null);
 		c.portInfo = {};
@@ -271,20 +275,23 @@ function connectPanel(onReady, { onUpdateMode = null, restart = false } = {}) {
 
 	// err: an error's text (errorText: reported) or {text} for a message that is no error of the page's
 	const cableStep = (err = null) => {
+		const bt = bluetoothSupported();
 		show({ led: "off", screen: "any", note: t("flash.c7.visual.cable") },
 			h("ol", { class: "steps c7-big" },
 				h("li", {}, t("flash.c7.connect.step_cable")),
 				h("li", {}, t("flash.c7.connect.step_choose"))),
 			!err ? null : typeof err === "string" ? errorNotice(err) : notice(err.text, "bad"),
+			bt ? h("p", { class: "small muted" }, t("flash.update.bluetooth_hint")) : null,
 			h("p", { class: "small muted" }, t("flash.c7.connect.no_cable"), " ",
-				h("a", { href: "#", onclick: (e) => { e.preventDefault(); start(true); } }, t("flash.c7.connect.all_ports"))),
+				h("a", { href: "#", onclick: (e) => { e.preventDefault(); start(true, false); } }, t("flash.c7.connect.all_ports"))),
 			h("details", { class: "small" }, h("summary", {}, t("flash.c7.connect.which_port")), h("p", {}, t("flash.c7.connect.which_port_text"))));
-		act(button(t("flash.c7.connect.choose"), () => start(false), { primary: true }));
+		act(button(t("flash.c7.connect.choose"), () => start(false, false), { primary: !bt }),
+			bt ? button(t("flash.c7.connect.choose_bluetooth"), () => start(false, true), { primary: true }) : null);
 	};
 
-	const start = async (any) => {
+	const start = async (any, bluetooth = undefined) => {
 		try {
-			await openCable(any);
+			await openCable(any, bluetooth);
 		} catch (e) {
 			if (e?.name === "NotFoundError") return cableStep();
 			// the send check found an adapter that takes no data (link.js sendsData), or the port never opened: the
@@ -653,7 +660,10 @@ function connectPanel(onReady, { onUpdateMode = null, restart = false } = {}) {
 
 // Leave loader mode: the chip restarts into whatever firmware is in flash. The session forgets its loader and cable
 async function restartRadio() {
+	const ble = !!S().c7?.stream?.isBleAdapter;
 	try { await S().c7.stub.resetChip(); } catch (e) { /* the radio may be gone already */ }
+	// over Bluetooth let the adapter forward the reset frame to the radio before the GATT link closes
+	if (ble) await sleep(300);
 	await dropC7();
 }
 
