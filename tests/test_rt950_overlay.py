@@ -45,6 +45,16 @@ class Rt950OverlayTest(unittest.TestCase):
             self.assertEqual(state["digest"], json.loads((ROOT / "data/cps-release.json").read_text())["digest"])
 
 
+    def test_release_record_matches_the_site_release_and_builder(self):
+        state = json.loads((ROOT / "data/cps-release.json").read_text())
+        release = json.loads((ROOT / "data/releases.json").read_text())["releases"][0]
+        self.assertEqual(state["version"], release["version"])
+        self.assertRegex(state["digest"], r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual(state["overlays"], list(overlays.OVERLAYS))
+        self.assertEqual(state["overlays"][-1], "ble-adapter")
+        digest = state["editor_digest"].split(":")[1]
+        self.assertEqual([p.name for p in (ROOT / "static/cps").iterdir() if p.is_dir()], [digest])
+
     def test_precache_only_names_existing_current_files(self):
         digest = json.loads((ROOT / "data/cps-release.json").read_text())["editor_digest"].split(":")[1]
         worker = (ROOT / "sw.js").read_text()
