@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-const html = readFileSync(new URL("../codeplug/index.html",import.meta.url),"utf8");
+const html = readFileSync(new URL("../en/codeplug/index.html",import.meta.url),"utf8");
 const base = new URL("../"+html.match(/static\/cps\/[a-f0-9]+\/js\//)[0],import.meta.url);
 const {decode,empty,encode,newChannel,validate} = await import(new URL("codeplug/model.js",base));
 const {setKind} = await import(new URL("codeplug/channelmodes.js",base));

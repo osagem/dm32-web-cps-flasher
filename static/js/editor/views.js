@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // What the codeplug editor shows for each kind of record: table columns, the full form of a record, and the
 // membership editor for zones and RX group lists. Setters parse what was typed and return an error text, or
 // nothing when the value was taken.
@@ -12,6 +13,7 @@ import { keyValid } from "../codeplug/kv.js";
 import { kindRow, kindName, offeredKinds } from "../codeplug/modes.js";
 import { KEY_ALGS, validKeyHex, setKind } from "../codeplug/channelmodes.js";
 import { specField } from "./modefields.js";
+import { networkColumns, channelNetworkColumns, channelNetworkFields, networksShown } from "./networksview.js";
 
 // --- Parsers shared by the columns and the forms ---
 
@@ -51,7 +53,7 @@ const freq = (t) => (r, k, v) => {
 // frequency left from before)
 const rxFreq = (m, t) => (r, k, v) => {
 	const err = freq(t)(r, k, v);
-	if (!err && !m.rt950 && ownFreqs(r) && listenBand(r.rxHz)) {
+	if (!err && ownFreqs(r) && listenBand(r.rxHz)) {
 		r.rxOnly = true;
 		r.txHz = r.rxHz;
 		applyLowFm(m, r);
@@ -70,15 +72,9 @@ const kindText = (id, t) => {
 	const key = `editor.mode_name.${kindRow(id)?.token}`, s = kindRow(id) ? t(key) : key;
 	return s === key ? kindName(id) : s;
 };
-const monitors = {11:"NXDN48",12:"NXDN96",13:"P25T P1/P2",14:"DMR Tier III",15:"TETRA TMO",16:"TETRA DMO"};
-const advancedTx = features => features == null || String(features).split(",").includes("RT950_ADV_TX");
-const monitor = (r) => !r?.kind && r?.mode === "dmr" && Object.hasOwn(monitors, r.rt950NativeMode);
 const modeText = (r, t) => {
-	if (monitor(r)) return monitors[r.rt950NativeMode];
 	const band = listenBand(r.rxHz);
 	if (isLowFm(r)) return "FM";
-	if (r.kind === 5 && [2,3].includes(r.rt950NativeMode)) return r.rt950NativeMode === 2 ? "USB" : "LSB";
-	if (r.kind === 6 && r.rt950NativeMode != null) return r.params?.dt === 3 ? "YSF VW" : "YSF DN";
 	if (r.kind) return kindText(r.kind, t);
 	if (r.mode === "dmr") return "DMR";
 	return band ? t(`editor.mode.${band}`) : "FM";
@@ -87,56 +83,34 @@ const modeText = (r, t) => {
 // A channel's Mode, in its form and in the table: FM, DMR and the kinds offered (modes.js), the channel's own kind too.
 // The value is "fm", "dmr" or "k<kind>"
 function modeColumn(m, t, features) {
-	const rt950 = !!m.rt950 || String(features || "").includes("RT950_CPS");
 	const kinds = offeredKinds(m, features);
 	return {
 		options: (r) => {
 			const out = [["fm", "FM"], ["dmr", "DMR"], ...kinds.map((k) => [`k${k.id}`, kindText(k.id, t)])];
-			if (rt950) out.push(["rt-usb", "USB"], ["rt-lsb", "LSB"]);
-			if (rt950 && (features == null || String(features).split(",").includes("RT950_ADV_RX")))
-				for (const [id,label] of Object.entries(monitors)) out.push(["rt-rx"+id,label]);
-			else if (rt950 && monitor(r)) out.push(["rt-rx"+r.rt950NativeMode,monitors[r.rt950NativeMode]]);
 			if (r?.kind && !kinds.some((k) => k.id === r.kind)) out.push([`k${r.kind}`, kindText(r.kind, t)]);
 			return out;
 		},
-		get: (r) => monitor(r) ? "rt-rx"+r.rt950NativeMode : (rt950 && r.kind === 5 && [2,3].includes(r.rt950NativeMode) ? r.rt950NativeMode === 2 ? "rt-usb" : "rt-lsb" : r.kind ? `k${r.kind}` : r.mode),
+		get: (r) => r.kind ? `k${r.kind}` : r.mode,
 		set: (r, v) => {
-			if (rt950 && v.startsWith("rt-rx")) {
-				const id = Number(v.slice(5));
-				if (!Object.hasOwn(monitors,id) || (monitor(r) && r.rt950NativeMode === id)) return;
-				setKind(m, r, 0, "dmr");
-				Object.assign(r, { rt950NativeMode:id, rxOnly:true, power:3, contact:null, rt950Target:null,
-					rt950Inverted:false, rt950Ran:0, rt950Nac:65535, rt950Group:0, dmrId:0,
-					rt950TxNac:0x293, rt950Wacn:0, rt950Sysid:0, rt950Syscode:0,
-					rt950Base:0, rt950First:1, rt950Spacing:3 });
-				return;
-			}
-			if (monitor(r)) Object.assign(r,{rt950NativeMode:null,dmrId:0,rxOnly:true});
-			if (rt950 && v.startsWith("rt-")) { setKind(m, r, 5); r.rt950NativeMode = v === "rt-usb" ? 2 : 3; return; }
-			if (v === "k5" && rt950) r.rt950NativeMode = 1;
 			if (v === (r.kind ? `k${r.kind}` : r.mode)) return;
-			if (v.startsWith("k")) {
-				setKind(m, r, Number(v.slice(1)));
-				if ((m.rt950 || String(features || "").includes("RT950_CPS")) && r.kind === 6) r.params.dt = 2;
-			}
+			if (v.startsWith("k")) setKind(m, r, Number(v.slice(1)));
 			else setKind(m, r, 0, v);
-			if (rt950 && (r.kind && r.kind !== 5 || !r.kind && r.mode === "dmr")) r.power = 3;
 		},
 	};
 }
 const kindMod = (r) => (r.kind ? kindRow(r.kind)?.module ?? null : null);
 // A channel of a kind keeps the record's fields its module lists (a talk target, a unit ID); the rest of FM and DMR
 // stays as stored and is not shown
-const recordField = (r, key) => monitor(r) ? (key === "dmrId" || (r.rt950NativeMode === 14 && key === "colorCode")) : !r.kind || !!kindMod(r)?.recordFields?.includes(key);
+const recordField = (r, key) => !r.kind || !!kindMod(r)?.recordFields?.includes(key);
 // Frequencies of its own: a trunked kind's are its system's
 const ownFreqs = (r) => !r.kind || kindMod(r)?.ownFreqs !== false;
 // Receive only: for a channel of a kind, its tag's transmit allowed turned round (the record is receive only)
-const keyedRxOnly = (r) => kindMod(r)?.rxKeyOnly && (r.params?.aes || r.params?.des);
-const rxOnlyGet = (r) => isLowFm(r) || (r.kind ? !r.tagTx || Boolean(keyedRxOnly(r)) : r.rxOnly);
+const keyedRxOnly = (r) => kindMod(r)?.rxKeyOnly && (r.params?.aes || r.params?.des || r.params?.adp);
+const receiveOnly = (r) => !!kindMod(r)?.receiveOnly;
+const rxOnlyGet = (r) => receiveOnly(r) || isLowFm(r) || (r.kind ? !r.tagTx || Boolean(keyedRxOnly(r)) : r.rxOnly);
 const rxOnlySet = (r, v, features) => {
-	if (monitor(r) && (r.rt950NativeMode>=15 || !advancedTx(features))) return;
 	// Column setters return an error string or nothing, never the assigned Boolean: Bulk Edit treats truthy as an error.
-	if (r.kind) r.tagTx = !v && !keyedRxOnly(r);
+	if (r.kind) r.tagTx = !receiveOnly(r) && !v && !keyedRxOnly(r);
 	else r.rxOnly = !!v;
 };
 
@@ -145,6 +119,19 @@ const tone = (t) => (r, k, v) => {
 	if (s === null) return t("editor.err.bad_tone");
 	r[k] = s;
 };
+
+// An FM channel's MDC-1200 unit ID: 4 hex digits, blank for none
+const mdcId = (t) => (r, k, v) => {
+	const s = String(v ?? "").trim();
+	if (s === "") {
+		r[k] = 0;
+		return;
+	}
+	if (!/^(0x)?[0-9a-f]{1,4}$/i.test(s)) return t("editor.err.mdc_id");
+	r[k] = parseInt(s.replace(/^0x/i, ""), 16);
+};
+const mdcIdText = (v) => (v ? v.toString(16).toUpperCase().padStart(4, "0") : "");
+const aniOn = (r) => r.mode === "fm" && !r.kind && !!r.aniType;
 
 const dmrId = (t) => (r, k, v) => {
 	const s = String(v ?? "").trim();
@@ -183,10 +170,6 @@ export function powerOptions(t) {
 	return opts;
 }
 
-function rt950PowerOptions(t, r) {
-	const values = !r || (r.kind && r.kind !== 5) || (!r.kind && r.mode === "dmr") ? [3] : [3,6,9];
-	return values.map(n => [n, t(`editor.power.${({3:"low",6:"mid",9:"high"})[n]}`)]);
-}
 
 function refOptions(list, t, label = (x) => x.name) {
 	return [[null, t("editor.none")], ...list.map((x) => [x, label(x)])];
@@ -198,14 +181,28 @@ const refLabel = (v, t) => (v == null ? "" : typeof v === "number" ? t("editor.m
 
 // The columns Bulk Edit can set: every editable one but the name and number, which must differ per record. None on a
 // table whose members are edited in its own dialog (zones, RX lists): Bulk Edit isn't offered there
-export function bulkColumns(table, m, t, { rows = [], ...opts } = {}) {
-	const out = columns(table, m, t, opts).filter((c) => c.readOnly !== true && c.key !== "name" && c.key !== "number");
-	if (table !== "channels" || rows.length === 0 || m.rt950 || String(opts.features || "").includes("RT950_CPS")) return out;
+export function bulkColumns(table, m, t, { rows = [], cols = null, ...opts } = {}) {
+	const out = (cols ?? columns(table, m, t, opts)).filter((c) => c.readOnly !== true && c.key !== "name" && c.key !== "number");
+	if (table !== "channels" || rows.length === 0) return out;
 	const first = rows[0];
 	const token = first.kind ? kindRow(first.kind)?.token.toLowerCase() : first.mode;
 	const alg = ["dmr", "p25", "nxdn"].includes(token) ? KEY_ALGS.find((a) => a.token === token) : undefined;
 	if (!alg || !rows.every((r) => first.kind ? r.kind === first.kind : !r.kind && r.mode === "dmr")) return out;
 	const dmr = !first.kind;
+	if (dmr) out.push({
+		key: "bulkDmrPrivacy", label: t("editor.col.dmr_privacy"), type: "select",
+		currentBulk: (r) => `${dmrPrivacy(r)}:${dmrKeyId(r) ?? 0}`,
+		options: () => dmrPrivacyChoices(t).flatMap(([kind, name]) => {
+			if (kind === DMR_PRIV.default || kind === DMR_PRIV.off) return [[`${kind}:0`, name]];
+			return dmrKeyOptions(m, t, kind, null).map(([id, label]) => [`${kind}:${id ?? 0}`, `${name} · ${label}`]);
+		}),
+		set: (r, selection) => {
+			const [kind, id] = selection.split(":").map(Number);
+			r.dmrPrivacy = kind;
+			r.dmrPrivacyKey = id;
+			delete r.dmrAesKid;
+		},
+	});
 	const choices = dmr ? [alg, KEY_ALGS.find((a) => a.token === "dmr128")] : [alg];
 	for (const a of choices) {
 		const is128 = a.token === "dmr128";
@@ -215,8 +212,9 @@ export function bulkColumns(table, m, t, { rows = [], ...opts } = {}) {
 			options: () => aesOptions(m, t, a, null, "editor.none"),
 			set: (r, id) => {
 				if (!dmr) {
+					if (token === "p25" && (r.params?.des || r.params?.adp) && id == null) return;
 					r.params = { ...r.params, aes: id != null, keyId: id ?? 0 };
-					if (token === "p25") r.params.des = false;
+					if (token === "p25") { r.params.des = false; delete r.params.adp; }
 				} else if (id != null || r.dmrPrivacy === privacy || (!is128 && r.dmrAesKid)) {
 					r.dmrPrivacy = id != null ? privacy : DMR_PRIV.off;
 					r.dmrPrivacyKey = id ?? 0;
@@ -229,7 +227,6 @@ export function bulkColumns(table, m, t, { rows = [], ...opts } = {}) {
 }
 
 export function columns(table, m, t, { features = null } = {}) {
-	const rt950 = !!m.rt950 || String(features || "").includes("RT950_CPS");
 	const col = (key, label, type, parse, extra = {}) => ({
 		key, label: t(label), type,
 		get: (r) => r[key],
@@ -264,23 +261,27 @@ export function columns(table, m, t, { features = null } = {}) {
 				return err;
 			}, { format: mhz, numeric: true })),
 			col("txHz", "editor.col.tx", "text", (r, k, v) => {
-				if (!isLowFm(r)) return freq(t)(r, k, v);
-			}, { format: mhz, numeric: true, readOnly: (r) => !ownFreqs(r) || isLowFm(r) }),
-			col("power", "editor.col.power", "select", pick, { options: (r) => rt950 ? rt950PowerOptions(t, r) : powerOptions(t), ...(rt950 ? { get:r=>r.power>=9?9:r.power>=6?6:3 } : {}) }),
+				if (!isLowFm(r) && !receiveOnly(r)) return freq(t)(r, k, v);
+			}, { format: mhz, numeric: true, readOnly: (r) => receiveOnly(r) || !ownFreqs(r) || isLowFm(r) }),
+			col("power", "editor.col.power", "select", pick, { options: () => powerOptions(t) }),
 			only("fm", col("bw", "editor.col.bw", "select", pick, { options: () => [[12.5, "12.5"], [25, "25"]] })),
 			only("fm", col("rxTone", "editor.col.rx_tone", "text", tone(t), { format: (v) => toneText(v, t), editValue: (v) => v })),
 			only("fm", col("txTone", "editor.col.tx_tone", "text", tone(t), { format: (v) => toneText(v, t), editValue: (v) => v })),
 			only("dmr", col("colorCode", "editor.col.cc", "select", pick, { options: () => [...Array(16).keys()].map((n) => [n, String(n)]) })),
 			only("dmr", col("timeslot", "editor.col.ts", "select", pick, { options: () => [[1, "1"], [2, "2"]] })),
 			only("dmr", col("contact", "editor.col.contact", "select", pick, { options: () => refOptions(m.contacts, t), format: (v) => refLabel(v, t), sortValue: (r) => refLabel(r.contact, t) })),
-			...(rt950 ? [] : [only("dmr", col("rxList", "editor.col.rx_list", "select", pick, { options: () => refOptions(m.rxLists, t), format: (v) => refLabel(v, t), sortValue: (r) => refLabel(r.rxList, t) }))]),
+			only("dmr", col("rxList", "editor.col.rx_list", "select", pick, { options: () => refOptions(m.rxLists, t), format: (v) => refLabel(v, t), sortValue: (r) => refLabel(r.rxList, t) })),
 			{
-				...col("rxOnly", "editor.col.rx_only", "bool", bool), get: rxOnlyGet, readOnly: (r) => isLowFm(r) || (monitor(r) && (r.rt950NativeMode>=15 || !advancedTx(features))),
+				...col("rxOnly", "editor.col.rx_only", "bool", bool), get: rxOnlyGet, readOnly: (r) => isLowFm(r) || receiveOnly(r),
 				set: (r, v) => { if (!isLowFm(r)) rxOnlySet(r, v, features); },
 			},
-			rt950 ? col("allSkip", "editor.rt950.skip", "bool", (r,k,v)=>{r.allSkip=r.zoneSkip=!!v;}) : col("zoneSkip", "editor.col.zone_skip", "bool", bool),
+			col("zoneSkip", "editor.col.zone_skip", "bool", bool),
+			// a channel's network, prefix and default talkgroup: only in a codeplug with networks (dmr-networks.md 10)
+			...(networksShown(m) ? channelNetworkColumns(m, t) : []),
 		];
 	}
+	case "networks":
+		return networkColumns(m, t);
 	case "zones":
 		return [
 			col("name", "editor.col.name", "text", name(LIMITS.name)(t)),
@@ -292,7 +293,7 @@ export function columns(table, m, t, { features = null } = {}) {
 			num,
 			col("name", "editor.col.name", "text", name(LIMITS.name)(t)),
 			col("id", "editor.col.id", "text", int(1, 0xFFFFFF)(t), { numeric: true, readOnly: false }),
-			col("type", "editor.col.call_type", "select", pick, { options: () => [["group", t("editor.call.group")], ["private", t("editor.call.private")], ...(rt950 ? [] : [["all", t("editor.call.all")]])] }),
+			col("type", "editor.col.call_type", "select", pick, { options: () => [["group", t("editor.call.group")], ["private", t("editor.call.private")], ["all", t("editor.call.all")]] }),
 			col("timeslot", "editor.col.ts_override", "select", pick, { options: () => [[0, t("editor.none")], [1, "1"], [2, "2"]] }),
 		];
 	case "rxLists":
@@ -381,6 +382,21 @@ function aesOptions(m, t, alg, current, fallback) {
 	return [[null, t(fallback)], ...[...ids].sort((a, b) => a - b).map((id) => [id, format(id)])];
 }
 
+const dmrPrivacy = (r) => r.dmrPrivacy ?? (r.dmrAesKid ? DMR_PRIV.aes : DMR_PRIV.default);
+const dmrKeyId = (r) => (r.dmrPrivacyKey ?? r.dmrAesKid) || null;
+const dmrPrivacyChoices = (t) => [
+	[DMR_PRIV.default, t("editor.tot.default")], [DMR_PRIV.off, t("editor.alias.off")],
+	[DMR_PRIV.basic, "Motorola Basic Privacy"], [DMR_PRIV.enhanced, t("editor.keys.alg.arc4")],
+	[DMR_PRIV.aes, "AES-256"], [DMR_PRIV.aes128, "AES-128"],
+];
+
+function dmrKeyOptions(m, t, kind, current) {
+	if (kind === DMR_PRIV.basic)
+		return [[null, t("editor.privacy.hidden")], ...Array.from({ length: 255 }, (_, n) => [n + 1, String(n + 1)])];
+	const token = kind === DMR_PRIV.enhanced ? "arc4" : kind === DMR_PRIV.aes128 ? "dmr128" : "dmr";
+	return aesOptions(m, t, KEY_ALGS.find((a) => a.token === token), current, "editor.none");
+}
+
 // features: the connected radio's (null: none), which says the kinds a channel may be made
 // FM squelch stores the qdmr scale. The DM-32 shows levels 0–9, with 0 explicitly open.
 function fmSquelchLevel({ squelch }) {
@@ -390,7 +406,6 @@ function fmSquelchLevel({ squelch }) {
 }
 
 export function channelForm(m, t, { features = null } = {}) {
-	const rt950 = !!m.rt950 || String(features || "").split(",").includes("RT950_CPS");
 	const sel = (key, label, options, extra = {}) => ({ key, label: t(label), type: "select", options, ...extra });
 	const chk = (key, label) => ({ key, label: t(label), type: "bool" });
 	const txt = (key, label, parse, format) => ({ key, label: t(label), type: "text", parse, format });
@@ -412,10 +427,6 @@ export function channelForm(m, t, { features = null } = {}) {
 		}
 		const alg = KEY_ALGS.find((a) => a.token.toUpperCase() === k.token);
 		for (let spec of mod.fields()) {
-			if (rt950 && (spec.ciphers || ["aes", "keyId", "narrow", "dest", "rpt1", "rpt2"].includes(spec.key) && k.id !== 7)) continue;
-			if (rt950 && ((k.id === 2 && spec.key === "squelch") || (k.id === 9 && spec.key === "ur"))) continue;
-			if (rt950 && k.id === 6 && ["rxDgid","txDgid"].includes(spec.key)) spec = { ...spec, max: 99 };
-			if (rt950 && k.id === 6 && spec.key === "dt") spec = { ...spec, options: () => [[2, "editor.ysf.dt_dn"], [3, "editor.ysf.dt_vw"]] };
 			if (alg && spec.key === "keyId") {
 				if (mod.requiredKeyAlg) {
 					const get = (r) => on(r) ? r.params?.keyId : null;
@@ -464,12 +475,7 @@ export function channelForm(m, t, { features = null } = {}) {
 			}
 		}
 	}
-	const dmrAlg = KEY_ALGS.find((a) => a.token === "dmr");
-	const dmr128Alg = KEY_ALGS.find((a) => a.token === "dmr128");
-	const arc4Alg = KEY_ALGS.find((a) => a.token === "arc4");
-	const privacy = (r) => r.dmrPrivacy ?? (r.dmrAesKid ? DMR_PRIV.aes : DMR_PRIV.default);
 	const plainDmr = (r) => r.mode === "dmr" && !r.kind;
-	const keyId = (r) => (r.dmrPrivacyKey ?? r.dmrAesKid) || null;
 	const fields = [
 		{ group: t("editor.form.basic") },
 		txt("name", "editor.col.name", name(LIMITS.name)(t)),
@@ -477,10 +483,10 @@ export function channelForm(m, t, { features = null } = {}) {
 			get: mode.get, set: mode.set, show: (r, value) => !typingLowFm(r, value),
 		}),
 		{ type: "note", key: "kindNote", text: (value, w) => (w?.kind && !ownFreqs(w) ? t("editor.modes.freqs_system") : "") },
-		sel("power", "editor.col.power", (r) => rt950 ? rt950PowerOptions(t, r) : powerOptions(t), rt950 ? {get:r=>r.power>=9?9:r.power>=6?6:3,help:t("editor.rt950.power_help")} : {}),
+		sel("power", "editor.col.power", () => powerOptions(t)),
 		// in a receive-only band TX follows RX, locked (rxFreq)
-		{ type: "pair", key: "freqs", show: ownFreqs, disabled: (w, value) => !rt950 && listening(value),
-			fields: [txt("rxHz", "editor.col.rx", rxFreq(m, t), mhz), { ...txt("txHz", "editor.col.tx", freq(t), mhz), disabled: (w, value) => !rt950 && listening(value), follows: "rxHz" }], buttons: [
+		{ type: "pair", key: "freqs", show: ownFreqs, disabled: (w, value) => listening(value),
+			fields: [txt("rxHz", "editor.col.rx", rxFreq(m, t), mhz), { ...txt("txHz", "editor.col.tx", freq(t), mhz), disabled: (w, value) => receiveOnly(w) || listening(value), follows: "rxHz" }], buttons: [
 			["→", t("editor.freq.rx_to_tx"), ([rx]) => [rx, rx]],
 			["⇄", t("editor.freq.swap"), ([rx, tx]) => [tx, rx]],
 			["←", t("editor.freq.tx_to_rx"), ([, tx]) => [tx, tx]],
@@ -491,7 +497,7 @@ export function channelForm(m, t, { features = null } = {}) {
 		} },
 		txt("tot", "editor.col.tot", tot(t), (v) => (v ? String(v) : t("editor.tot.default"))),
 		// a receive-only band makes the channel RX only on save (rxFreq): the box shows it as the RX frequency is typed
-		{ ...chk("rxOnly", "editor.col.rx_only"), implied: rt950 ? () => false : listening, disabled: (r) => keyedRxOnly(r) || (monitor(r) && (r.rt950NativeMode>=15 || !advancedTx(features))), get: rxOnlyGet, set: (r,v) => rxOnlySet(r,v,features) },
+		{ ...chk("rxOnly", "editor.col.rx_only"), implied: listening, disabled: (r) => receiveOnly(r) || keyedRxOnly(r), get: rxOnlyGet, set: (r,v) => rxOnlySet(r,v,features) },
 		{ group: t("editor.form.mode_params"), show: (r, value) => !!r.kind && !typingLowFm(r, value) },
 		...kindFields.map((f) => ({ ...f, show: (r, value) => !typingLowFm(r, value) && f.show(r) })),
 		fm({ group: t("editor.form.analog") }),
@@ -509,6 +515,12 @@ export function channelForm(m, t, { features = null } = {}) {
 		})),
 		fm(chk("vox", "editor.col.vox")),
 		fm(chk("toneBurst", "editor.col.tone_burst")),
+		// the signaling ID the channel sends (MDC-1200 PTT ID); when and which ID once a type is chosen
+		fm(sel("aniType", "editor.col.ani_type", () => [[0, t("editor.ani.none")], [1, "MDC-1200"]])),
+		{ ...sel("aniSend", "editor.col.ani_send", () => [[0, t("editor.ani.send_off")], [1, t("editor.ani.send_start")],
+			[2, t("editor.ani.send_end")], [3, t("editor.ani.send_both")]]), show: aniOn },
+		{ ...txt("aniId", "editor.col.ani_id", mdcId(t), mdcIdText), show: aniOn },
+		{ ...chk("aniDecode", "editor.col.ani_decode"), show: aniOn },
 		dmr({ group: t("editor.form.digital") }),
 		dmr(sel("colorCode", "editor.col.cc", () => [...Array(16).keys()].map((n) => [n, String(n)]))),
 		dmr(sel("timeslot", "editor.col.ts", () => [[1, "1"], [2, "2"]])),
@@ -516,33 +528,31 @@ export function channelForm(m, t, { features = null } = {}) {
 		dmr(sel("rxList", "editor.col.rx_list", () => refOptions(m.rxLists, t))),
 		{ ...chk("acceptBadCrc", "editor.col.accept_bad_crc"), show: (r) => r.kind === 1, help: t("editor.col.accept_bad_crc_help") },
 		dmr(txt("dmrId", "editor.col.channel_id", dmrId(t), (v) => (v ? String(v) : ""))),
+		sel("crcRejects", "editor.col.crc_rejects", () => [[0, t("editor.general.off")], [1, t("editor.general.on")], [2, t("editor.crc.unchecked")]],
+			{ show: plainDmr, get: (r) => r.crcRejects || 0 }),
 		dmr(chk("dmo", "editor.col.dmo")),
-		sel("dmrPrivacy", "editor.col.dmr_privacy", () => [
-			[DMR_PRIV.default, t("editor.tot.default")], [DMR_PRIV.off, t("editor.none")],
-			[DMR_PRIV.basic, "Motorola Basic Privacy"], [DMR_PRIV.enhanced, "Motorola Enhanced Privacy"],
-			[DMR_PRIV.aes, "AES-256"], [DMR_PRIV.aes128, "AES-128"],
-		], {
-			show: plainDmr, get: privacy,
+		sel("dmrPrivacy", "editor.col.dmr_privacy", () => dmrPrivacyChoices(t), {
+			show: plainDmr, get: dmrPrivacy,
 			set: (r, kind) => {
-				if (!plainDmr(r) || privacy(r) === kind) return;
+				if (!plainDmr(r) || dmrPrivacy(r) === kind) return;
 				r.dmrPrivacy = kind;
 				r.dmrPrivacyKey = 0;
 				delete r.dmrAesKid;
 			},
 		}),
-		sel("dmrPrivacyKey", "editor.keys.id", (r) =>
-			privacy(r) === DMR_PRIV.basic
-				? [[null, t("editor.none")], ...Array.from({ length: 255 }, (_, n) => [n + 1, String(n + 1)])]
-				: aesOptions(m, t, privacy(r) === DMR_PRIV.enhanced ? arc4Alg :
-					privacy(r) === DMR_PRIV.aes128 ? dmr128Alg : dmrAlg, keyId(r), "editor.none"), {
-			show: (r) => plainDmr(r) && privacy(r) !== DMR_PRIV.default && privacy(r) !== DMR_PRIV.off,
-			optionsKey: privacy,
-			get: keyId,
+		sel("dmrPrivacyKey", "editor.keys.id", (r) => dmrKeyOptions(m, t, dmrPrivacy(r), dmrKeyId(r)), {
+			show: (r) => plainDmr(r) && dmrPrivacy(r) !== DMR_PRIV.default && dmrPrivacy(r) !== DMR_PRIV.off,
+			optionsKey: dmrPrivacy,
+			get: dmrKeyId,
 			set: (r, id) => { if (plainDmr(r)) r.dmrPrivacyKey = id ?? 0; },
 		}),
 		dmr(sel("aliasTs1", "editor.col.alias_ts1", () => aliasOptions(t))),
+		// P25's Soft ID (p25.md 4.2): the text bit of the talker alias for timeslot 1, on a conventional P25 channel
+		{ key: "softId", label: t("editor.ctab.soft_id"), type: "bool", help: t("editor.ctab.soft_id_help"), show: (r) => r.kind === 2,
+			get: (r) => (r.aliasTs1 & 2) !== 0, set: (r, v) => { if (r.kind === 2) r.aliasTs1 = v ? r.aliasTs1 | 2 : r.aliasTs1 & ~2; } },
 		dmr(sel("aliasTs2", "editor.col.alias_ts2", () => aliasOptions(t))),
 		dmr(chk("noBeep", "editor.col.no_beep")),
+		...channelNetworkFields(m, t),
 		{ group: t("editor.form.scan") },
 		chk("zoneSkip", "editor.col.zone_skip"),
 		chk("allSkip", "editor.col.all_skip"),
@@ -563,56 +573,7 @@ export function channelForm(m, t, { features = null } = {}) {
 		sfr(["ccSet", 7, 1, "sfrB"], "editor.sfr.cc_set", () => [[0, t("editor.sfr.cc_channel")], [1, t("editor.sfr.cc_own")]]),
 		sfr(["cc", 0, 15, "sfrB"], "editor.sfr.cc", () => [...Array(16).keys()].map((n) => [n, String(n)])),
 	];
-	if (!rt950) return fields;
-	const unsupported = new Set(["tot","vox","toneBurst","aniType","aniSend","aniId","aniDecode","crcRejects","rxList","acceptBadCrc","dmo","dmrPrivacy","dmrPrivacyKey","aliasTs1","aliasTs2","noBeep","noEco","roam","aprs","useLocation","lat","lon","sfr","zoneSkip"]);
-	const native = fields.filter(f => !unsupported.has(f.key) && !f.key?.startsWith("sfr") &&
-		![t("editor.form.location"),t("editor.form.sfr")].includes(f.group)).map(f => {
-		if(f.key === "squelch") return {...f, options:()=>Array.from({length:10},(_,n)=>[n,String(n)]), get:r=>r.squelch||0, set:(r,n)=>{r.squelch=n;}};
-		if(f.key === "allSkip") return {...f,label:t("editor.rt950.skip"),set:(r,v)=>{r.allSkip=r.zoneSkip=!!v;}};
-		if(f.key === "band") return {...f,text:()=>""};
-		if(f.key === "dmrId") return {...f,label:t("editor.rt950.unit")};
-		return f;
-	});
-	native.push({...chk("rt950Busy","editor.rt950.busy"),help:t("editor.rt950.busy_help")},
-		{...chk("rt950Inverted","editor.rt950.inverted"),show:r=>!monitor(r)&&!r.kind&&r.mode==="dmr"},
-		{...txt("rt950SourceCall","editor.rt950.source_call",(r,k,v)=>{const value=String(v).trim().toUpperCase();if(!/^[ -~]{0,10}$/.test(value))return t("editor.err.too_long",{max:10});r[k]=value;}),show:r=>[6,7,9].includes(r.kind),help:t("editor.rt950.source_call_help")});
-	const nx = r => monitor(r) && r.rt950NativeMode <= 12;
-	const t3 = r => monitor(r) && r.rt950NativeMode === 14;
-	const p25 = r => monitor(r) && r.rt950NativeMode === 13;
-	const fixed = (r, value) => t3(r) && (value ? Number(value("rt950Base")) : r.rt950Base) > 0;
-	// The dialog parses every text input on Save. Ignore inactive fields, including
-	// stale values left behind after switching modes. Base is parsed before First.
-	const nativeInt = (key, label, show, min, max, { blank, format, help } = {}) => {
-		const parse = int(min, max)(t);
-		return { ...txt(key, label, (r, k, v) => {
-			if (!show(r)) return;
-			if (blank !== undefined && !String(v ?? "").trim()) {
-				r[k] = blank;
-				return;
-			}
-			return parse(r, k, v);
-		}, format), show, help };
-	};
-	native.push(
-		nativeInt("rt950Wacn", "editor.rt950.wacn", p25, 0, 0xfffff, { help: t("editor.rt950.access") }),
-		nativeInt("rt950Sysid", "editor.rt950.sysid", p25, 0, 4095),
-		nativeInt("rt950TxNac", "editor.rt950.txnac", p25, 0, 4095),
-		nativeInt("rt950Syscode", "editor.rt950.syscode", t3, 0, 65535, { help: t("editor.rt950.access") }),
-		nativeInt("rt950Group", "editor.rt950.group", r => monitor(r) && r.rt950NativeMode <= 14, 0, 0xffffff),
-		nativeInt("rt950Ran", "editor.rt950.ran", nx, 0, 63),
-		nativeInt("rt950Nac", "editor.rt950.nac", p25, 0, 4095, {
-			blank: 65535, format: v => v === 65535 ? "" : String(v),
-		}),
-		nativeInt("rt950Base", "editor.rt950.base", t3, 0, 999000000),
-		nativeInt("rt950First", "editor.rt950.first", fixed, 1, 4094, {
-			blank: 1, format: v => v ? String(v) : "", help: t("editor.rt950.first_help"),
-		}),
-		sel("rt950Spacing", "editor.rt950.spacing", () => [5,6.25,10,12.5,15,20,25,30].map((v,i) => [i,v+" kHz"]), {
-			show: fixed, get: r => r.rt950Spacing ?? 3,
-			set: (r, v) => { if (fixed(r)) r.rt950Spacing = v; },
-		})
-	);
-	return native;
+	return fields;
 }
 
 const aliasOptions = (t) => [[0, t("editor.alias.off")], [1, "APRS"], [2, t("editor.alias.text")], [3, t("editor.alias.both")]];

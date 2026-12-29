@@ -16,7 +16,6 @@
 // it is written, and a second pass checks them all; a failed or interrupted install is resumed by running it again
 // (only what still differs is written).
 
-import { tablesNotice } from "./tetratables.js?v=2f46118023";
 import { h, t, notice, button, panel, progressBar, logBox, download, filePicker, localTime, partNames } from "./dom.js?v=c16ffd9bbf";
 import { hex, sha256, sleep } from "./bytes.js?v=c16ffd9bbf";
 import { SerialStream, Link, CableError, probe, serialSupported, serialApi, knownRadioPort, grantedPorts, serialChooserOptions } from "./link.js?v=727ef2c342";
@@ -77,14 +76,10 @@ const LOADERS = {
 };
 const updateMode = () => !!LOADERS[flash().update_mode];
 // Only a matching live RadioFoundry probe may take the normal update path.
-export function needsFullBackup(state, c) {
-	const f = state.radio.flash;
-	if (f.experimental !== true) return false;
-	return !(f.board === "dm36" && state.task === "update" && !state.updateBackup &&
-		c.model === "dm36" && c.rfoundry?.git && state.board?.debuglink_names?.includes(c.rfoundry.board));
+export function needsFullBackup(state) {
+	return state.radio.flash.experimental === true;
 }
 const requireFullBackup = () => needsFullBackup(S(), session());
-// The DB25-D stores its data on NAND and correctly declares zero bytes of SPI NOR.
 // Verify the same full memory spans the connected stub was asked to read.
 export function completeBackup(c, board, programBytes, dataBytes) {
 	return c.model === board && c.backupSaved === true && programBytes > 0 && dataBytes > 0 &&
@@ -606,7 +601,7 @@ function connectPanel(onReady, { onUpdateMode = null, restart = false } = {}) {
 			c.model = c.rfoundry || !C().boards[boardId()].bootloader_id ? boardId()
 				: c7.bootloaderModel(C(), c.progmem || (await st.dump("progmem", 0, C().app_start)));
 			if (!c.model && requireFullBackup() && !restart) {
-				show({ led: "wait", screen }, notice(t("flash.dm36.unknown_model"), "bad"));
+				show({ led: "wait", screen }, notice(t("flash.c7.connect.unknown_model"), "bad"));
 				return act(leaveLoaderButton());
 			}
 			if (c.model && c.model !== boardId()) {
@@ -963,7 +958,7 @@ export function checkView() {
 			// redundancy: before anything is written, this browser keeps the program memory and the codec
 			if (c.progmem) {
 				// An unidentified reinstall must not replace the known factory image kept for recovery.
-				const factoryCopy = firstInstall && (boardId() !== "dm36" || !!c.analysis.codec);
+				const factoryCopy = firstInstall;
 				const kept = await putBlob(store(factoryCopy ? "progmem-before-rfoundry" : "progmem"), c.progmem);
 				if (c.analysis.codec) await putBlob(store("slot"), c7.slotBytes(C(), boardId(), c.analysis.codec));
 				await saveBundle();
@@ -1036,25 +1031,14 @@ export function checkView() {
 			}
 		});
 		// the way to a codec: pick a file, or go on without one. Drawn again, with a fresh picker, under a pick that gave none
-		const dm36Recovery = boardId() === "dm36" && !d ? button(t("flash.dm36.saved_codec"), async () => {
-			try {
-				const dump = await getBlob(store("progmem-before-rfoundry"));
-				const codec = await backupCodec(dump, C(), boardId());
-				if (!codec) throw new Error(t("flash.dm36.choose_backup"));
-				c.fileCodec = codec;
-				await decideView();
-			} catch (error) {
-				fill(status, notice(error.message, "bad"), action());
-			}
-		}) : null;
-		const action = () => d ? null : h("div", { class: "notice action" }, h("strong", {}, t("flash.c7.codec.action")), h("p", {}, codecActionText()), dm36Recovery, makePick(),
+		const action = () => d ? null : h("div", { class: "notice action" }, h("strong", {}, t("flash.c7.codec.action")), h("p", {}, codecActionText()), makePick(),
 			h("p", { class: "small" }, h("a", { href: "#", onclick: async (e) => { e.preventDefault(); S().c7none = true; await decideView(); } }, t("flash.c7.codec.without"))));
 		fill(status, untriedOffer(c), action(),
 			d && d.mode === "none" ? noCodecNotice(c.analysis?.notRead) : null,
 			c.progmem ? h("p", { class: "small" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); saveBundle(); } }, t("flash.c7.check.download_again"))) : null,
 			h("details", { class: "small" }, h("summary", {}, t("flash.c7.log")), c.log.el));
 		const missingBackup = full && !fullBackupSaved(c);
-		if (missingBackup) status.append(notice(t("flash.dm36.backup_required"), "bad"));
+		if (missingBackup) status.append(notice(t("flash.c7.backup.required"), "bad"));
 		forward(button(t("flash.nav.to_write"), () => ctx.next(), { primary: true, disabled: !d || missingBackup }));
 		// an update that keeps the codec has nothing to decide here: on to the write, once (Back still shows this step)
 		if (update && d?.mode === "keep" && !c.autoNext) {
@@ -1067,7 +1051,6 @@ export function checkView() {
 	// Why no codec was found, and what to select instead. A stock radio whose codec is a build without a recipe is
 	// named, so the message says that the backup is fine and only the codec needs a file
 	function codecActionText() {
-		if (boardId() === "dm36") return t("flash.dm36.choose_backup");
 		if (viaIap()) return t(`flash.factory.codec_${factoryRoute(S().radio, S().data.fb).needs}`);
 		if (c.analysis?.notRead) return t("flash.c7.codec.action_stock");
 		if (!stockRadio()) return t("flash.c7.codec.action_text");
@@ -1247,32 +1230,12 @@ export async function restoreWrite(stub, c, board, pm, onSector = () => {}) {
 export function writeView() {
 	// Decide about voice before either transport computes its write plan, including automatic updates.
 	const pending = S().firmware;
-	// Both the IAP and the stub routes must identify the two-BK4819 variant before writing.
-	if (pending?.tetra && boardId() === "db25d" && S().variant?.code !== "DBB") {
-		S().forward(null);
-		const note = notice(t("flash.tetra.dbb"), "action");
-		if (S().variant?.code && S().variant.via !== "user")
-			return panel(t("flash.c7.write.title"), note, routes.howToCheck(true));
-		return panel(t("flash.c7.write.title"), note, routes.variantPicker((ok) => {
-			if (ok && S().variant?.code === "DBB" && S().firmware === pending) ctx.render();
-		}));
-	}
-	if (pending?.tetra === "empty") {
-		const use = (fw) => {
-			if (S().firmware !== pending || !view.isConnected) return;
-			S().firmware = fw;
-			ctx.render();
-		};
-		const view = panel(t("flash.tetra.title"), tablesNotice(pending, use));
-		S().forward(button(t("flash.tetra.skip"), () => use({ ...pending, tetra: "metadata" }), { quiet: true }));
-		return view;
-	}
 	if (viaIap()) return routes.iapWriteView();
 	const c = session();
 	const fw = S().firmware;
 	const d = c.decision;
 	if (requireFullBackup() && !fullBackupSaved(c))
-		return panel(t("flash.c7.write.title"), notice(t("flash.dm36.backup_required"), "bad"));
+		return panel(t("flash.c7.write.title"), notice(t("flash.c7.backup.required"), "bad"));
 	const top = radioTop(S().radio, { led: "wait", screen: screenNow() });
 	const map = sectorMap(C());
 	const prog = progressBar();
@@ -1298,7 +1261,7 @@ export function writeView() {
 	}, { primary: true });
 	const box = panel(t("flash.c7.write.title"), h("div", { class: "c7-grid" },
 		h("div", {}, cableBanner(),
-			fw.tetra === "metadata" ? notice(t("flash.tetra.metadata"), "info") : tablesNotice(fw),
+			null,
 			h("dl", { class: "kv-list" },
 				h("dt", {}, t("flash.c7.write.firmware")), h("dd", {}, `${fw.source} (${Math.round(fw.image.length / 1024)} KB)`),
 				h("dt", {}, t("flash.c7.write.codec")), h("dd", {}, what)),
@@ -1309,7 +1272,7 @@ export function writeView() {
 		top.el), h("details", { class: "small" }, h("summary", {}, t("flash.c7.log")), c.log.el));
 	S().forward(go);
 	// an update was asked for with its button: it writes at once, once per cable session (a failed write retries by hand)
-	if (S().task === "update" && d.mode === "keep" && !requireFullBackup() && !c.autoWrite && !fw.tetra) {
+	if (S().task === "update" && d.mode === "keep" && !requireFullBackup() && !c.autoWrite) {
 		c.autoWrite = true;
 		setTimeout(() => write(), 0);
 	}
@@ -1408,8 +1371,8 @@ export function doneView() {
 				return S().forward(button(t("flash.c7.done.check"), check, { primary: true }));
 			}
 		}
-		// After the stub's reset RadioFoundry boots, but its host link often stays silent until a power cycle (DM-32UV every
-		// time, DM-1801 Pro most times; dm32-bringup.md open items). So the first check waits only a little past the
+		// After the stub's reset RadioFoundry boots, but its host link often stays silent until a power cycle (dm32-bringup.md
+		// open items). So the first check waits only a little past the
 		// boot and then asks for the power cycle; a check after one allows for the boot it starts. After the Baofeng
 		// updater's end of transfer the radio starts RadioFoundry by itself with its link up (DM-32UV, hardware-dm32.md
 		// 13.2), so the first check there waits as long, and the power cycle is only the fallback.

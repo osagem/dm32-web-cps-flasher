@@ -2,10 +2,10 @@
 // Copyright (c) 2026 The RadioFoundry Authors
 // The stock Baofeng DM-32UV codeplug (docs/spec/dm32-stock-codeplug.md): 4 KB pages in the data flash, each tagged
 // with the logical block it holds. Builds the logical image from a data flash read, recognizes a codeplug in it,
-// reads its records, and fills the editing model (model.js) from it as stock_tyt.js does, with the same note codes.
+// reads its records, and fills the editing model (model.js) from it as the DM32 stock importer does, with the same note codes.
 
-import { getFreq } from "./fields.js?v=c16ffd9bbf";
-import { DMR_PRIV, LIMITS, POWER_NAMES } from "./records.js?v=4a6f63fa1c";
+import { getFreq } from "./fields.js";
+import { DMR_PRIV, LIMITS, POWER_NAMES } from "./records.js";
 
 export const DM32_STOCK = "baofeng-dm32";
 
@@ -300,7 +300,7 @@ function keepWanted(rows, max, wanted) {
 	return rows.filter((r) => keep.has(r));
 }
 
-// The model filled from a stock codeplug, as stock_tyt.js importStock fills it: {counts, notes}. Every table the
+// The model filled from a stock codeplug, as importDm32 fills it: {counts, notes}. Every table the
 // stock codeplug has is replaced; DTMF contacts and APRS configurations are emptied, the VFOs lose their references
 export function importStock(m, bytes, { offerStockAes = false } = {}) {
 	const s = readStock(bytes);

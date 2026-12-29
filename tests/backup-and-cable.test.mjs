@@ -9,25 +9,19 @@ import { totalSize, dataMemSize } from "../static/js/flasher/c7000.js";
 const json = (path) => JSON.parse(readFileSync(new URL("../data/" + path + ".json", import.meta.url)));
 const radios = json("radios").radios;
 const chip = json("flash-boards").c7000;
-Object.assign(chip.boards, json("flash-dm36").c7000.boards);
-for (const model of ["db25d", "dm36"]) {
-	test(model + " requires a saved full program and matching data memory", () => {
-		const radio = radios.find(r => r.id === model);
-		const mem = chip.boards[model].data_flash === false ? "nand" : "q128";
-		const data = dataMemSize(radio, mem, MEM[mem].size);
-		const prog = totalSize(chip, model);
-		if (model === "db25d") {
-			assert.equal(radio.backup.spi_size, 0);
-			assert.equal(data, MEM.nand.size);
-		} else assert.equal(data, radio.backup.spi_size);
-		const good = { model, backupSaved: true, q128: { length: data }, progmem: { length: prog } };
-		assert.equal(completeBackup(good, model, prog, data), true);
-		assert.equal(completeBackup(good, model, prog, 0), false);
-		for (const bad of [{ model: "other" }, { backupSaved: false }, { q128: null },
-			{ q128: { length: data - 1 } }, { progmem: { length: prog - 1 } }])
-			assert.equal(completeBackup({ ...good, ...bad }, model, prog, data), false);
-	});
-}
+test("dm32 requires a saved full program and matching data memory", () => {
+	const radio = radios.find(r => r.id === "dm32");
+	const mem = chip.boards.dm32.data_flash === false ? "nand" : "q128";
+	const data = dataMemSize(radio, mem, MEM[mem].size);
+	const prog = totalSize(chip, "dm32");
+	assert.equal(data, radio.backup.spi_size);
+	const good = { model: "dm32", backupSaved: true, q128: { length: data }, progmem: { length: prog } };
+	assert.equal(completeBackup(good, "dm32", prog, data), true);
+	assert.equal(completeBackup(good, "dm32", prog, 0), false);
+	for (const bad of [{ model: "other" }, { backupSaved: false }, { q128: null },
+		{ q128: { length: data - 1 } }, { progmem: { length: prog - 1 } }])
+		assert.equal(completeBackup({ ...good, ...bad }, "dm32", prog, data), false);
+});
 
 const digest = json("cps-release").editor_digest.split(":")[1];
 for (const module of ["../static/js", "../static/cps/" + digest + "/js"]) {
@@ -69,12 +63,8 @@ for (const module of ["../static/js", "../static/cps/" + digest + "/js"]) {
 	});
 }
 
-test("DM36 skips forced backup only for identified, opted-out updates", () => {
- const state = {radio:{flash:{experimental:true, board:"dm36"}}, board:json("flash-dm36").boards.dm36, task:"update"};
- const c = {model:"dm36", rfoundry:{git:"abcd1234",board:"Baofeng DM-36"}};
- assert.equal(needsFullBackup(state,c),false);
- for (const change of [{task:"install"},{updateBackup:true},{board:null}])
-  assert.equal(needsFullBackup({...state,...change},c),true);
- for (const change of [{model:null},{rfoundry:null},{rfoundry:{board:"dm32",git:"abcd1234"}}])
-  assert.equal(needsFullBackup(state,{...c,...change}),true);
+test("DM32 updates force a fresh backup", () => {
+ const state = {radio:{flash:{experimental:true, board:"dm32"}}, board:chip.boards.dm32, task:"update"};
+ const c = {model:"dm32", rfoundry:{git:"abcd1234",board:"Baofeng DM-32UV"}};
+ assert.equal(needsFullBackup(state,c),true);
 });

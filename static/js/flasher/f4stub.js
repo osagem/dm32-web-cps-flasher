@@ -143,8 +143,8 @@ export class F4Stub extends Stub {
 	}
 
 	// Send the radio's board record (CONFIG) and check the echo in the next HELLO; the stub writes nothing before. A stub
-	// already configured with exactly this record is left as it is. A stub before protocol 4 has no CONFIG: its wiring is the
-	// DM-1701's and MD-380's, built in, so it serves only a radio with that wiring (v2_wiring).
+	// already configured with exactly this record is left as it is. A stub before protocol 4 has no CONFIG: its wiring is
+	// built in, so it serves only a radio with that wiring (v2_wiring).
 	async configure() {
 		const b = this.board;
 		if (!b) throw new StubError("no board profile for this radio: the loader stays unconfigured and nothing is written");

@@ -5,7 +5,7 @@
 // typing on a focused cell), sorting by a column, a filter, row selection for bulk edits, and keyboard movement
 // between cells. Only the cell being edited holds an input, so a table of 1024 channels stays light.
 
-import { h } from "../flasher/dom.js?v=c16ffd9bbf";
+import { h } from "../flasher/dom.js";
 
 // The row's edit button icon: a pencil drawn in the text color, so it follows the theme.
 const SVG = "http://www.w3.org/2000/svg";
@@ -110,6 +110,7 @@ export class Grid {
 				onchange: (e) => {
 					e.target.checked ? this.selected.add(r) : this.selected.delete(r);
 					tr.classList.toggle("selected", e.target.checked);
+					this.moveTo(i, this.focus.col);
 					this.onSelect?.(this.selection());
 				},
 			});

@@ -57,7 +57,7 @@ export const noCodec = (f) => `this file is ${f.name}: ${f.why}. The codec comes
 // "<sha>@<board>", stockfw.profile_key), else its bare one
 export const profileFor = (profiles, sha, boardId = null) => (boardId && profiles[`${sha}@${boardId}`]) || profiles[sha] || null;
 
-// What a file is: {sha, known: "DM-1701 V02.06 CSV" | null, profile | null}
+// What a file is: {sha, known: "DM-32UV V..." | null, profile | null}
 export async function identify(data, fb, boardId = null) {
 	const sha = await sha256(data);
 	return { sha, known: fb.known_files[sha] || null, profile: profileFor(fb.profiles, sha, boardId) };
@@ -362,8 +362,8 @@ export function stockApplication(data, key, board, fb) {
 
 // Recover the 1024-byte bootloader key from a stock file, checked against its published SHA-256: the same steps and
 // tie orders as rfoundry's stockfw.derive_key, so both give the same key. The payload is plain XOR key[i mod 1024].
-// The column vote is enough for a DM-1701 image (0x00 dominates every column); the MD-380 image votes about a third of
-// the columns wrong, so a byte-pair model learned from the file itself (refine) re-picks them. A wrong key can't pass
+// The column vote is enough for a DM-32UV image (0x00 dominates every column); for a noisier image a byte-pair model
+// learned from the file itself (refine) re-picks the columns. A wrong key can't pass
 // the hash check, and no key material is needed or stored.
 export async function deriveKey(data, wantSha, fb, { maxAlternatives = 2, candidates = 24 } = {}) {
 	const segs = parseContainer(data, fb);

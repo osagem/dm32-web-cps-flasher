@@ -34,7 +34,7 @@ class RadioLocale(unittest.TestCase):
             label = encoded(messages.get('Light Pink', 'Light Pink'), code, {}, indices)
             for row in releases:
                 board, variant = row['board'], row['variant']
-                if board not in ('dm32', 'dm36') or 'UI_BUBBLES' not in row['features'].split(','):
+                if board != 'dm32' or 'UI_BUBBLES' not in row['features'].split(','):
                     continue
                 with self.subTest(board=board, code=code, variant=variant):
                     folder = root / 'firmware/languages' / board / variant / code
@@ -42,8 +42,6 @@ class RadioLocale(unittest.TestCase):
                     self.assertTrue(label in data, 'Missing Light Pink translation')
                     if bitmap:
                         self.assertTrue(bitmap in data, 'Missing script font')
-                    if board == 'dm36' and 'NXDN_SCRAMBLER' in row['features'].split(','):
-                        self.assertTrue(b'NXDN Scrambler' in data and b'NXDN-S' in data)
 
 
 if __name__ == '__main__':

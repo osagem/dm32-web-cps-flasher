@@ -7,7 +7,7 @@
 // photo card 192x192 at (14, 35), the boot lines centred from y = 35 + 192 + 12, and the board and version in
 // tiny type along the bottom. Colours are the same rose paper/card/ink family, as shown on the panel.
 
-import { BOOT_IMAGE_EDGE, bootImageValid, BOOT_COLOR_EDGE, bootColorValid, bootColorPalette, bootColorIndex } from "../codeplug/bootimage.js?v=e2482525d8";
+import { BOOT_IMAGE_EDGE, bootImageValid, BOOT_COLOR_EDGE, bootColorValid, bootColorPalette, bootColorIndex } from "../codeplug/bootimage.js";
 
 export const BOOT_PREVIEW_WIDTH = 220;
 export const BOOT_PREVIEW_HEIGHT = 310;

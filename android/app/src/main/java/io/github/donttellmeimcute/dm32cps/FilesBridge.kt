@@ -26,8 +26,8 @@ class FilesBridge(private val activity: Activity) {
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/DM32")
             }
             val resolver = activity.contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no se pudo crear el archivo")
-            (resolver.openOutputStream(uri) ?: error("no se pudo escribir")).use { it.write(bytes) }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("could not create the file")
+            (resolver.openOutputStream(uri) ?: error("could not write the file")).use { it.write(bytes) }
             "Descargas/DM32/$file"
         } else {
             val dir = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "DM32").apply { mkdirs() }
@@ -37,6 +37,6 @@ class FilesBridge(private val activity: Activity) {
         activity.runOnUiThread { Toast.makeText(activity, activity.getString(R.string.saved, where), Toast.LENGTH_LONG).show() }
         ""
     } catch (e: Exception) {
-        "No se pudo guardar $name: ${e.message}"
+        "Could not save $name: ${e.message}"
     }
 }

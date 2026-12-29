@@ -4,8 +4,8 @@
 // (reads, sector writes, C 5), on a data flash with the codeplug at a base address. Writes outside the codeplug's
 // room are refused as the radio refuses them (cps-protocol.md 2.3). For the tests and the page's #sim mode.
 
-import { concat } from "../flasher/bytes.js?v=c16ffd9bbf";
-import { frame, parseFrames } from "../flasher/link.js?v=c16ffd9bbf";
+import { concat } from "../flasher/bytes.js";
+import { frame, parseFrames } from "../flasher/link.js";
 
 export class FakeCpsRadio {
 	// foreign: the settings region still holds another firmware's data until a STORAGE CLAIM (settings-store.md 5).
@@ -15,7 +15,7 @@ export class FakeCpsRadio {
 	// smaller than the board's flash map needs: no settings region (STORAGE answers unavailable). region: the STORAGE
 	// INFO region byte instead of ours or foreign (0: a map whose flash didn't start). radioInfo: area 9
 	// answered, with the chip's size (core/cps/cps_openfw.c)
-	constructor({ board = "DM-1701", base = 0, end = 0xE00000, size = 0x1000000, image = null, cable = false, foreign = false, uid = 0x11,
+	constructor({ board = "DM-32UV", base = 0, end = 0xE00000, size = 0x1000000, image = null, cable = false, foreign = false, uid = 0x11,
 		features = "FM,DMR", release = null, gitTime = 0, noMap = false, radioInfo = false, region = null, programmingLocked = false } = {}) {
 		Object.assign(this, { board, base, end, cable, foreign, uid, features, release, gitTime, noMap, radioInfo, region, programmingLocked });
 		this.spi = new Uint8Array(size).fill(0xFF);

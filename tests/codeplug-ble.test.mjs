@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-const page = new URL("../codeplug/index.html", import.meta.url);
+const page = new URL("../en/codeplug/index.html", import.meta.url);
 const html = readFileSync(page, "utf8");
 const entry = new URL(html.match(/<script type="module" src="([^"]+\/js\/editor\/app\.js[^"]*)"/)[1], page);
 const load = (path) => import(new URL(path, entry));
@@ -686,10 +686,10 @@ if (existsSync(statePath)) {
 		assert.ok(state.overlays.includes("ble-adapter"));
 		const digest = state.editor_digest.split(":")[1];
 		const keys = ["editor.connection.ble", "editor.ble.help", "editor.ble.lost", "editor.ble.denied", "editor.ble.disconnect", "editor.ble.firmware", "editor.radio_err.no_answer_ble",
-			// Upstream's DM32 display, quick message and lockout settings share these pages and the overlaid snapshot.
+			// Upstream's DM32 display and quick message settings share these pages and the overlaid snapshot.
 			"editor.dm32.options", "editor.dm32.splash", "editor.dm32.clock", "editor.dm32.busy", "editor.dm32.busyHelp",
-			"editor.dm32.lock", "editor.dm32.lockHelp", "editor.dm32.messages", "editor.dm32.messageHelp"];
-		for (const path of ["codeplug/index.html", "en/codeplug/index.html"]) {
+			"editor.dm32.messages", "editor.dm32.messageHelp"];
+		for (const path of ["en/codeplug/index.html"]) {
 			const text = readFileSync(new URL("../" + path, import.meta.url), "utf8");
 			assert.match(text, new RegExp(`static/cps/${digest}/js/editor/app\\.js\\?v=${digest.slice(0, 10)}`));
 			const catalog = JSON.parse(text.match(/<script type="application\/json" id="i18n">(.*?)<\/script>/s)[1]);
@@ -699,12 +699,13 @@ if (existsSync(statePath)) {
 		const transport = readFileSync(new URL(`../static/cps/${digest}/js/codeplug/transport.js`, import.meta.url), "utf8");
 		assert.match(app, /import \{ BleStream, bleSupported \} from "\.\.\/codeplug\/ble\.js";/);
 		assert.match(app, /value: "ble"/);
-		// A BLE session is not labelled as the DM36's classic Bluetooth link, and a browser with only Web Bluetooth is not told it needs a cable.
-		assert.match(app, /S\.conn\.transport\?\.stream\?\.isBleAdapter \? " · BLE" : S\.conn\.bluetooth \? " · Bluetooth" : ""/);
-		assert.match(app, /S\.conn\.transport\?\.stream\?\.isBleAdapter \? "editor\.ble\.disconnect" : "editor\.bluetooth\.disconnect"/);
+		// The DM32 editor offers only the cable and the BLE adapter; the retired DM36 classic Bluetooth transport is gone.
+		assert.match(app, /S\.conn\.transport\?\.stream\?\.isBleAdapter \? " · BLE" : ""/);
+		assert.match(app, /S\.conn\?\.transport\?\.stream\?\.isBleAdapter \? button\(t\("editor\.ble\.disconnect"\)/);
+		assert.doesNotMatch(app, /BluetoothStream|bluetoothSupported|editor\.bluetooth\./);
 		assert.match(app, /!bleSupported\(\) && !S\.sim/);
 		assert.match(app, /stream = await BleStream\.request\(\);/);
-		assert.match(app, /S\.connection === "ble" \? "editor\.ble\.firmware"/);
+		assert.match(app, /if \(c\.bluetooth\) body\.push\(h\("p", \{\}, t\("editor\.ble\.firmware"\)\)\);/);
 		assert.match(app, /\["NotAllowedError", "SecurityError"\]\.includes\(e\?\.name\)/);
 		assert.match(app, /transport: c\.transport\.stream\?\.isBleAdapter \? "ble"/);
 		assert.match(transport, /probeBle\(this\.link\)/);

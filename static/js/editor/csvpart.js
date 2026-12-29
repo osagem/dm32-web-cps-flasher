@@ -4,10 +4,10 @@
 // CSV in the Codeplug Editor: Save offers the open table as a CSV file and every table as a .zip of CSV files; Open
 // File takes either back. An import is one undoable change, and its problems are listed by row and column.
 
-import { register } from "./extensions.js?v=c16ffd9bbf";
-import { exportTable, exportChirp, exportAll, importTable, importAll, TABLES, CsvError } from "../codeplug/csv.js?v=1e131c9fed";
-import { zip } from "../flasher/zip.js?v=c16ffd9bbf";
-import { datedName } from "./files.js?v=8ca57d7dc1";
+import { register } from "./extensions.js";
+import { exportTable, exportChirp, exportAll, exportDmrPrivacy, importTable, importAll, TABLES, CsvError } from "../codeplug/csv.js";
+import { zip } from "../flasher/zip.js";
+import { datedName } from "./files.js";
 
 const TABLE_TABS = Object.keys(TABLES);
 
@@ -17,6 +17,10 @@ register({
 		const out = [];
 		if (TABLE_TABS.includes(api.tab)) {
 			out.push([t("editor.csv.save_table", { table: t(`editor.tab.${api.tab}`) }), () => saveTable(api, api.tab)]);
+		}
+		if (api.tab === "channels" && api.model.channels.some((r) => r.mode === "dmr" && !r.kind)) {
+			out.push([t("editor.csv.save_privacy"), () => api.download(`${base(api)}-dmr-privacy.csv`,
+				new TextEncoder().encode("﻿" + exportDmrPrivacy(api.model)))]);
 		}
 		if (api.tab === "channels") out.push([t("editor.csv.save_chirp"), () => saveChirp(api)]);
 		out.push([t("editor.csv.save_all"), () => saveAll(api)]);

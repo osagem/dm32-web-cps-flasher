@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Rebuild a catalog preset in a dedicated, prepared RadioFoundry tree."""
+"""Rebuild a DM-32UV catalog preset in a dedicated, prepared RadioFoundry tree."""
 import argparse
 from hashlib import sha256
 import json
@@ -57,37 +57,27 @@ def switches(tree, command, base):
 def compile_release(tree, output, row, base, cross, jobs, languages):
     board, preset = row['board'], row['variant']
     hardware = base['board']
-    phase2 = preset == 'p25-phase2'
+    if board != 'dm32' or hardware != 'dm32':
+        raise ValueError('Only DM-32UV presets are supported')
     if not (tree / 'core/ui/i18n.c').is_file():
         raise ValueError('Expected a prepared firmware source tree')
-    tdma_rx = phase2 or (board == 'db25d' and preset == 'multimode')
-    if tdma_rx != ('P25_PHASE2' in base['features'].split(',')) or tdma_rx != (tree/'core/p25p2').is_dir():
-        raise ValueError('Wrong Phase 2 configuration')
+    if 'P25_PHASE2' in base['features'].split(',') or (tree/'core/p25p2').is_dir():
+        raise ValueError('The DM-32UV build does not support P25 Phase 2')
     commit = base['git_full']
-    build_id = commit[:8] + ('-p25p2' if phase2 else '')
+    build_id = commit[:8]
     build = 'build/local-' + board + '-' + preset
-    profile = 'custom' if phase2 or preset.startswith('modes-') else preset
-    if board == 'md9600' and preset == 'network':
-        # The archived USB networking image originally shipped as Full.
-        profile = 'full'
+    profile = 'custom' if preset.startswith('modes-') else preset
     fixed = [f'{k}={v}' for k,v in base.get('build_options', {}).items()]
     cmd = ['make', '-s', f'-j{jobs}', f'BOARD={hardware}', f'CROSS={cross}', f'BUILD={build}',
            f'GITVERSION={build_id}', 'GITDIRTY=', 'RFOUNDRY_GIT_TIME='+str(row['git_time']),
            f'RFOUNDRY_PRESET={profile}', *fixed]
-    if board == 'db25d' and preset in ('ysf', 'multimode'):
-        cmd.extend(['LTO=1', 'SOURCE_DATE_EPOCH=' + str(row['git_time'])])
-    if board == 'md9600' and preset == 'full':
-        cmd.append('SOURCE_DATE_EPOCH=' + str(row['git_time']))
-    if preset in ('multimode','dmr-fm') or (board == 'db25d' and preset == 'ysf'):
-        cmd.append('VARIANT='+preset)
-    if (board == 'dm32' and (preset in ('full','p25-phase2') or preset.startswith('modes-p25-nxdn-ysf-m17-dstar'))) or board=='dm1701':
+    if preset == 'full':
         cmd.append('LTO=1')
     if row['version'].startswith('v26.'):
         cmd.append('RELEASE='+row['version'])
-    # Build the shared board registry without exporting this radio's switches to other boards.
     subprocess.run(['make', '-s', f'CROSS={cross}', f'BOARD={hardware}', 'tools/rfoundry/rfoundry/registry.json'], cwd=tree, check=True)
-    if board == 'dm32' and (preset in ('modes-cw','modes-monitor-scan','modes-monitor-scan-cw','modes-ysf','modes-ysf-m17') or
-                            (preset.startswith('modes-p25') and 'nxdn-ysf' not in preset)):
+    if (preset in ('modes-cw','modes-monitor-scan','modes-monitor-scan-cw','modes-ysf','modes-ysf-m17') or
+            (preset.startswith('modes-p25') and 'nxdn-ysf' not in preset)):
         # These reduced mode profiles need extra room in startup_task
         # with GCC 14.3. Grow the heap by exactly the additional stack space.
         header = tree/'boards/dm32/freertos_board.h'
@@ -101,7 +91,7 @@ def compile_release(tree, output, row, base, cross, jobs, languages):
         print('Building', board, preset, code, flush=True)
         set_language(tree, code, board=hardware)
         subprocess.run([*cmd,'all','stack-check'], cwd=tree, check=True)
-        binary, = (tree / build).glob('rfoundry_*_install.bin' if hardware == 'db25d' else 'rfoundry_*.bin')
+        binary, = (tree / build).glob('rfoundry_*.bin')
         folder = output / board / preset / code
         tc = subprocess.check_output([cross+'gcc','--version'],text=True).splitlines()[0]
         features = [s for s in base['features'].split(',') if not s.startswith('LANG_')]
@@ -135,25 +125,22 @@ def main():
     ap.add_argument('--root', type=Path, default=ROOT)
     ap.add_argument('--tree', type=Path, help='dedicated prepared source tree, modified in place')
     ap.add_argument('--out', type=Path)
-    ap.add_argument('--cross', default=os.environ.get('CROSS'))
-    ap.add_argument('--board',required=True)
+    ap.add_argument('--cross', default=os.environ.get('CROSS') or 'csky-elf-')
+    ap.add_argument('--board', default='dm32')
     ap.add_argument('--variant',default='full')
     ap.add_argument('--jobs',type=int,default=4)
     ap.add_argument('--lang',nargs='+',choices=NAMES,default=list(NAMES))
     args=ap.parse_args()
-    if args.board == 'rt10':
-        ap.error('RT-10 has no display and shares its original firmware across languages')
+    if args.board != 'dm32':
+        ap.error('Only the DM-32UV is supported')
     try:
         row, base = release(args.root, args.board, args.variant)
     except ValueError as err:
         ap.error(f'Unknown or invalid preset {args.board}/{args.variant} ({err})')
-    cross = args.cross or ('csky-elf-' if base['board'] in ('dm32','dm36','dm1801pro','db25d') else 'arm-none-eabi-')
-    with tempfile.TemporaryDirectory(prefix='rf-source-') as directory:
-        if not args.tree:
-            from prepare import prepare
-            args.tree = prepare(args.root.resolve(), Path(directory), base, args.jobs)
-        compile_release(args.tree.resolve(), (args.out or args.root/'firmware/languages').resolve(),
-                        row,base,cross,args.jobs,args.lang)
+    if not args.tree:
+        ap.error('--tree is required: pass a dedicated prepared RadioFoundry source tree')
+    compile_release(args.tree.resolve(), (args.out or args.root/'firmware/languages').resolve(),
+                    row,base,args.cross,args.jobs,args.lang)
     if args.out is None:
         from index import publish
         publish(args.root, args.root/'firmware/languages', partial=True)

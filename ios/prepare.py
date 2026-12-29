@@ -13,29 +13,24 @@ from offline_zip import page
 
 DEST = ROOT / "ios" / "Resources"
 DEST.mkdir(parents=True, exist_ok=True)
-for language in ("es", "en"):
-    html = page(language)
-    # WKWebView supplies its own GATT bridge; never pretend USB serial is available on iOS.
-    html = html.replace('connection: "cable",', 'connection: "bluetooth",', 1)
-    html = html.replace('globalThis.isSecureContext !== false',
-                        '(!!globalThis.__radioMobile || globalThis.isSecureContext !== false)')
-    note = ("iPhone/iPad: edición de archivos sin conexión y lectura/escritura del DM36 por Bluetooth. "
-            "Para conectar otros modelos por cable utiliza Android o la versión de escritorio."
-            if language == "es" else
-            "iPhone/iPad: offline file editing and DM36 Bluetooth read/write. Use Android or desktop for wired radios.")
-    html = re.sub(r'<p class="notice ed-offline-note">.*?</p>',
-                  lambda _: '<p class="notice ed-offline-note">' + note + '</p>', html, count=1, flags=re.S)
-    # The supporters widget needs the website and does not belong in the offline editor.
-    html = re.sub(r'<script type="module" src="(?:\.\./)+static/js/kofi-supporters\.js\?v=[^"]+"></script>', '', html)
-    # A native bridge may only be invoked by the shipped, local editor. No remote scripts or iframe content.
-    html = re.sub(r'<script\b[^>]*\bsrc=["\']https?://[^"\']+["\'][^>]*>\s*</script>', '', html, flags=re.I)
-    if re.search(r'<script\b[^>]*\bsrc=', html, flags=re.I):
-        raise RuntimeError("Unbundled editor script remains; review offline bundler before shipping")
-    if "ET25SE_BLE" not in html or "BluetoothStream" not in html:
-        raise RuntimeError("The bundled CPS has no DM36 Bluetooth support")
-    (DEST / f"codeplug-editor-{language}.html").write_text(html, encoding="utf-8")
+for stale in DEST.glob("codeplug-editor-*.html"):
+    stale.unlink()
+html = page("en")
+# The app ships the English DM32 editor only: omit the language-specific labels.
+note = "iPhone/iPad: offline file editing and file export. Use Android or desktop for USB radio connections."
+html = re.sub(r'<p class="notice ed-offline-note">.*?</p>',
+              lambda _: '<p class="notice ed-offline-note">' + note + '</p>', html, count=1, flags=re.S)
+# The supporters widget needs the website and does not belong in the offline editor.
+html = re.sub(r'<script type="module" src="(?:\.\./)+static/js/kofi-supporters\.js\?v=[^"]+"></script>', '', html)
+# A native bridge may only be invoked by the shipped, local editor. No remote scripts or iframe content.
+html = re.sub(r'<script\b[^>]*\bsrc=["\']https?://[^"\']+["\'][^>]*>\s*</script>', '', html, flags=re.I)
+if re.search(r'<script\b[^>]*\bsrc=', html, flags=re.I):
+    raise RuntimeError("Unbundled editor script remains; review offline bundler before shipping")
+if "class BleStream" not in html or "editor.connection.ble" not in html:
+    raise RuntimeError("The bundled CPS has no DM32 BLE support")
+(DEST / "codeplug-editor-en.html").write_text(html, encoding="utf-8")
 
-shutil.copy2(ROOT / "mobile" / "native-bluetooth.js", DEST / "native-bluetooth.js")
+shutil.copy2(ROOT / "mobile" / "ios-export.js", DEST / "native-export.js")
 # Keep the original editor's license and notices in the distributed bundle.
 for name in ("LICENSE", "NOTICE"):
     if (ROOT / name).is_file():

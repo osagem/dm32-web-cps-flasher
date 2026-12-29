@@ -1,8 +1,6 @@
-import { Rt950Protocol, RT950_RADIO } from "./rt950-transport.js";
-import { isRt950Image, keepRt950Identity } from "./rt950-format.js";
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Copyright (c) 2026 lyra XE1POC (Bluetooth transport)
+// Copyright (c) 2026 lyra XE1POC (BLE transport)
 // How the codeplug editor reaches a radio. A transport reads the codeplug's regions into an image and writes back
 // the bytes that changed; the page doesn't care how. Today there is one, "cps-serial", over the radio's USB serial port
 // or the programming cable. It speaks the fast codeplug protocol (docs/spec/cps-fast.md, fastlink.js: 4 KB blocks
@@ -14,15 +12,17 @@ import { isRt950Image, keepRt950Identity } from "./rt950-format.js";
 // sectors: a sector the codeplug shares with the radio's own settings (0x6000) keeps them.
 
 import { CodeplugImage, EDITOR_REGIONS, IDDB_HEADER, CODEPLUG_SPAN } from "./image.js";
+import { KV_ADDR, kvTail, kvUpload, kvSector, kvEnd, decodeArea } from "./kv.js";
 import { readHeader, extent, AREA1, AREA1_SIZE, AREA2 } from "./iddb.js";
 import { GENERAL, BOOT_TEXT } from "./records.js";
-import { Link, probe, whyNoAnswer } from "../flasher/link.js";
+import { Link, LinkError, probe, whyNoAnswer } from "../flasher/link.js";
+import { probeBle } from "./ble.js";
 import { crc32, sleep } from "../flasher/bytes.js";
 import { encodeBlock } from "../flasher/lz4.js";
 import { FastLink, FastError, BLOCK, REASON } from "./fastlink.js";
 import { note } from "../diag.js";
 
-import { BOOT_COLOR_AREA } from "./bootimage.js";
+import { BOOT_COLOR_AREA, hasColorHeader } from "./bootimage.js";
 
 export class TransportError extends Error {
 	constructor(code, params = {}) {
@@ -45,7 +45,6 @@ export const IDENTITY = [[GENERAL, GENERAL + 12], [BOOT_TEXT, BOOT_TEXT + 32]];
 
 // want with the radio's own identity bytes (have: its bytes as read) in place of the file's
 export function keepIdentity(want, have) {
-	if (isRt950Image(want.bytes)) return keepRt950Identity(want, have);
 	const out = want.clone();
 	for (const [a, b] of IDENTITY) {
 		out.ensure(b);
@@ -133,10 +132,8 @@ export class CpsSerial {
 		this.stream = stream;
 		this.cable = cable;
 		this.bluetooth = bluetooth;
-		// ET25 replies use small notifications. Bound legacy replies below the radio's decoded-stream queue.
+		// BLE adapter replies use small notifications. Bound replies below the radio's decoded-stream queue.
 		this.link = new Link(stream, { timeout: bluetooth ? 20000 : cable ? 8000 : 2000 });
-		// A transparent BLE adapter (flasher/ble.js) carries the CPS at BLE rates and replies in small chunks;
-		// the stock DM36 Bluetooth transport keeps its own 512
 		this.chunk = bluetooth ? (stream.isBleAdapter ? (stream.bleChunk || 384) : 512) : cable ? 4096 : 32768;
 		this.radio = null;
 		this.base = 0;
@@ -151,29 +148,29 @@ export class CpsSerial {
 	// that aren't the debug link (another firmware). A radio without a settings region (a memory chip too small for its
 	// board's flash map) stores no codeplug and refuses every write: it is no_storage, before anything is read
 	async identify(radios) {
-		const p = await probe(this.link);
+		const p = this.stream?.isBleAdapter ? await probeBle(this.link) : await probe(this.link);
 		if (!p) {
-			if (this.bluetooth) throw new TransportError("no_answer_bluetooth");
+			if (this.bluetooth) {
+				if (this.stream?.isBleAdapter)
+					note("BLE probe failed", { error: String(this.link.probeError?.message || this.link.probeError || "no answer") });
+				throw new TransportError("no_answer_bluetooth");
+			}
 			const why = { ...(await whyNoAnswer(this.link)), cable: this.cable };
 			note("no answer", why);
 			throw new TransportError(why.kind === "openfw" ? "openfw" : why.kind === "other" ? "not_rfoundry"
 				: this.cable ? "no_answer_cable" : "no_answer", why);
 		}
 		if (p.version?.programming_locked === "1" && p.version?.cps_read_pin !== "1") throw new TransportError("programming_locked");
-		const radio = (p.board === "RT950" && String(p.features || "").split(",").includes("RT950_CPS") ? RT950_RADIO : null) || radios.find((r) => r.codeplug?.names?.some((n) => n.toLowerCase() === String(p.board || "").toLowerCase()));
+		const radio = radios.find((r) => r.codeplug?.names?.some((n) => n.toLowerCase() === String(p.board || "").toLowerCase()));
 		if (!radio) throw new TransportError("unknown_radio", { board: p.board || "?" });
-		if (this.bluetooth && !this.stream.isBleAdapter && radio.id !== "dm36") throw new TransportError("bluetooth_radio");
+		if (this.bluetooth && !this.stream?.isBleAdapter) throw new TransportError("bluetooth_radio");
 		this.radio = radio;
 		this.base = radio.codeplug.base;
 		this.probe = p;
 		const features = String(p.features || "").split(",");
-		if (radio.id === "rt950" && features.includes("RT950_CPS")) {
-			this.rt950 ??= new Rt950Protocol(this.link, features.includes("RT950_ADV_RX"), features.includes("RT950_ADV_TX"));
-			await this.rt950.info();
-			this.fast = null; this.flash = null; this.compact = false; this.colorSplash = false;
-			return { radio, probe: p };
-		}
-		this.rt950 = null;
+		// BLE area 9 can answer without a DebugLink VERSION reply (firmware without the debug link): FastLink and
+		// STORAGE INFO are debug link commands, so skip them instead of waiting out the Bluetooth link timeout.
+		const bleNoDebug = !!this.stream?.isBleAdapter && p.debugLink === false;
 		this.compact = features.includes("IDDB_COMPACT");
 		this.colorSplash = features.includes("SPLASH_COLOR");
 		this.fast = null;
@@ -182,7 +179,7 @@ export class CpsSerial {
 			this.fl = null;
 			return { radio, probe: p };
 		}
-		if (features.includes("CPS_FAST") && !this.noFast) {
+		if (features.includes("CPS_FAST") && !this.noFast && !bleNoDebug) {
 			const fl = new FastLink(this.link);
 			const info = await fl.info().catch(() => null);
 			if (info?.writable !== undefined && info.block === BLOCK) {
@@ -190,9 +187,11 @@ export class CpsSerial {
 				this.fast = info;
 			}
 		}
-		this.flash = await this.link.flashSize();
+		// A BLE probe already read the radio info (area 9): reuse its flash id instead of another read at the full
+		// Bluetooth link timeout.
+		this.flash = this.stream?.isBleAdapter ? (p.flash ?? null) : await this.link.flashSize();
 		note("transport", { fast: !!this.fast, compact: this.compact, staging: this.fast?.stageMax || 0, flash: this.flash });
-		if ((await this.storage())?.region === "nomap") throw new TransportError("no_storage", { flash: this.flash });
+		if (!bleNoDebug && (await this.storage())?.region === "nomap") throw new TransportError("no_storage", { flash: this.flash });
 		return { radio, probe: p };
 	}
 
@@ -230,6 +229,12 @@ export class CpsSerial {
 	async who(radios) {
 		await this.identify(radios);
 		if (this.probe.version?.programming_locked === "1") return null;
+		// probeBle already read INFO_CHIP (within its short cap) during identify: reuse it instead of a second debug
+		// link round trip, which would wait out the 20 s Bluetooth timeout on firmware without INFO_CHIP. Without a
+		// uid the connection itself is the identity: a BLE adapter is wired to one radio, and returning null would make
+		// onLine() treat the same radio as swapped on every check, dropping the read image and dbKnown, so the next
+		// write would rewrite the whole ID database.
+		if (this.stream?.isBleAdapter) return this.probe.chip?.uid ?? "ble";
 		try {
 			return (await this.link.chip())?.uid ?? null;
 		} catch {
@@ -252,13 +257,20 @@ export class CpsSerial {
 	// The codeplug's regions read into a fresh image (the rest erased); with iddb, the whole ID database too. cache: an
 	// image read before; with the fast protocol its blocks whose CRC still matches aren't read again
 	async read({ iddb = true, progress = () => {}, signal, cache = null } = {}) {
-		if (this.rt950) {
-			const before = this.rt950.moved;
-			const image = await this.rt950.read({ progress, signal });
-			this.moved += this.rt950.moved - before;
-			return image;
+		const img = await this.fastOr(() => this.fastRead({ iddb, progress, signal, cache }), () => this.cpsRead({ iddb, progress, signal }));
+		const offset = kvTail(img.bytes);
+		if (offset) {
+			if (this.stream?.isBleAdapter && !this.fast) {
+				// BLE adapter without the fast protocol: read the continuation tag page over CPS
+				await this.cpsGet(img, [[offset, kvEnd(offset)]], { signal });
+			} else if (!this.fast?.kvTags || this.fl?.readPin) {
+				throw new Error("RFKV continuation needs compatible firmware and full access");
+			} else {
+				await this.fastBlocks(img, [[offset, kvEnd(offset)]], { signal, cache });
+			}
+			if (decodeArea(img.bytes).state !== "valid") throw new Error("Damaged RFKV continuation");
 		}
-		return this.fastOr(() => this.fastRead({ iddb, progress, signal, cache }), () => this.cpsRead({ iddb, progress, signal }));
+		return img;
 	}
 
 	// The ID database's records into img, a read() without iddb (it holds the header): iddbBytes(img) bytes
@@ -305,7 +317,6 @@ export class CpsSerial {
 
 	// The ID database's header alone (iddbBytes() then says what reading the rest takes)
 	async readIddbHeader({ signal } = {}) {
-		if (this.rt950) return CodeplugImage.blank();
 		const img = CodeplugImage.from(new Uint8Array(0));
 		return this.fastOr(() => this.fastBlocks(img, [IDDB_HEADER], { signal }).then(() => img), () => this.cpsGet(img, [IDDB_HEADER], { signal }));
 	}
@@ -314,10 +325,10 @@ export class CpsSerial {
 	// read, trusted for a block only where its CRC matches). CPS: the codeplug's bytes that differ from have (null:
 	// everything), and with iddb the whole ID database (never read back first: it can be megabytes)
 	async plan(want, have, { iddb = false } = {}) {
-		if (!this.rt950 && isRt950Image(want.bytes)) throw new Error("RT-950 Pro files can only be written to compatible RT-950 Pro firmware.");
-		if (this.rt950) {
-			if (iddb) throw new Error("RT-950 Pro: downloadable ID databases are not supported.");
-			return this.rt950.plan(want, have);
+		if (kvTail(want.bytes) || kvTail(have?.bytes)) {
+			if (!this.fast?.kvTags || this.fl?.readPin)
+				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
+			return this.fastPlan(want, have, { iddb });
 		}
 		return this.fastOr(() => this.fastPlan(want, have, { iddb }), () => this.cpsPlan(want, have, { iddb }));
 	}
@@ -347,17 +358,29 @@ export class CpsSerial {
 	// The radio's settings region (debuglink.md 3.13): {region: "ours" | "foreign" | "none", ...}, or null when the
 	// radio doesn't say. A foreign region (another firmware's data still there) makes the radio refuse every write
 	async storage() {
-		if (this.rt950) return { region: "ours", pending: false };
+		// STORAGE INFO is a debug link command: a BLE radio whose probe found no debug link cannot answer it, so don't
+		// wait out the cap below on every write (app.js ensureStorage() asks for the region before each write). The
+		// same holds once STORAGE INFO went unanswered on this connection: identify(), onLine() and ensureStorage()
+		// would each wait the 4 s cap again.
+		if (this.stream?.isBleAdapter && (this.probe?.debugLink === false || this.link.bleStorage === null)) return null;
+		// STORAGE INFO is optional debug link firmware; over a BLE adapter don't wait out the 20 s Bluetooth timeout.
+		const ble = !!this.stream?.isBleAdapter;
+		const prevTimeout = this.link.timeout;
+		if (ble && Number.isFinite(prevTimeout)) this.link.timeout = Math.min(prevTimeout, 4000);
 		try {
 			return await this.link.storageInfo();
-		} catch {
+		} catch (e) {
+			// A radio that leaves STORAGE INFO unanswered won't answer it later in this connection either: remember
+			// that so the next check does not spend the cap again. A lost link is not remembered.
+			if (ble && e instanceof LinkError && /no answer/.test(e.message)) this.link.bleStorage = null;
 			return null;
+		} finally {
+			if (ble) this.link.timeout = prevTimeout;
 		}
 	}
 
 	// Erase a foreign region and take it; true once the radio reports it ours
 	async claimStorage() {
-		if (this.rt950) return true;
 		return this.link.storageClaim();
 	}
 
@@ -381,9 +404,12 @@ export class CpsSerial {
 
 	// Write the plan; throws when the radio refuses a sector
 	async write(want, have, { iddb = false, progress = () => {}, signal } = {}) {
-		if (!this.rt950 && isRt950Image(want.bytes)) throw new Error("RT-950 Pro files can only be written to compatible RT-950 Pro firmware.");
-		if (this.rt950) return this.rt950.write(want, have, { iddb, progress, signal });
 		if (iddb && idDbEnd(want.bytes) > this.end) throw new TransportError("iddb_too_big");
+		if (kvTail(want.bytes) || kvTail(have?.bytes)) {
+			if (!this.fast?.kvTags || this.fl?.readPin)
+				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
+			return this.fastWrite(want, have, { iddb, progress, signal });
+		}
 		return this.fastOr(() => this.fastWrite(want, have, { iddb, progress, signal }), () => this.cpsWrite(want, have, { iddb, progress, signal }));
 	}
 
@@ -409,7 +435,6 @@ export class CpsSerial {
 
 	// Read back what a write changed: the fast protocol's blocks by their CRC, the CPS's runs byte by byte
 	async verify(want, plan, { progress = () => {} } = {}) {
-		if (this.rt950) return this.rt950.verify(want, plan, { progress });
 		if (plan.fast) return this.fastVerify(plan, { progress });
 		let done = 0;
 		for (const [, runs] of plan) {
@@ -510,9 +535,20 @@ export class CpsSerial {
 
 	async fastPlan(want, have, { iddb = false } = {}) {
 		const cp = writeRanges(this.regions), db = iddb ? iddbRanges(want) : [];
+		const hasSplash = this.colorSplash ? async () => hasColorHeader(await this.fl.read(BOOT_COLOR_AREA[0])) : null;
+		const { tail, old } = await kvUpload(want.bytes, a => this.fl.read(a), this.fast.kvSplash, hasSplash);
+		if (tail && tail !== old) cp.push([tail, kvEnd(tail)]);
 		want.ensure(Math.max(...[...cp, ...db].map(([, b]) => b)));
 		const sums = await this.fastSums(blocksOf([...cp, ...db]).map(([a]) => a));
 		const codeplug = await this.fastChanged(want, have, cp, sums);
+		if (tail || kvTail(have?.bytes)) {
+			// Program the unused tag page first. Commit the root last. A
+			// refused block must abort this session without a legacy retry.
+			// When the old tag page shares the logo block, release it before changing the logo.
+			const previous = kvSector(tail ? old : kvTail(have?.bytes));
+			const priority = a => a === previous ? 3 : a === KV_ADDR ? 2 : a === kvSector(tail) ? 0 : 1;
+			codeplug.sort(([a], [b]) => priority(a) - priority(b));
+		}
 		const ids = iddb ? await this.fastChanged(want, have, db, sums) : [];
 		// the database's header block: rewritten first erased and again last whenever any of it changes (iddb-compact.md
 		// 4.3), so a write cut short leaves no database rather than a mix
@@ -533,7 +569,8 @@ export class CpsSerial {
 		const refused = [];
 		if (codeplug.length) {
 			const staged = this.fast.staging && codeplug.length <= this.fast.stageMax;
-			await this.fastSession(staged, codeplug, { signal, step, refused });
+			const chain = kvTail(want.bytes) || kvTail(have?.bytes);
+			await this.fastSession(staged, codeplug, { signal, step, refused: chain ? null : refused });
 		}
 		if (ids.length) {
 			// header block first with the header erased, the rest, then the header block as it should be
@@ -605,8 +642,16 @@ export class CpsSerial {
 
 	// End the session: the radio reloads the codeplug (C 5) and shows the new channels without a restart
 	async finish() {
-		if (this.rt950) return this.rt950.finish();
-		await this.link.cpsClose();
+		// Over a BLE adapter the radio may restart its host link on C 5 without answering: don't let the end of a write
+		// stall for the full 20 s Bluetooth timeout when the codeplug is already written and verified.
+		const prev = this.link.timeout;
+		const cap = this.stream?.isBleAdapter && Number.isFinite(prev) && prev > 4000;
+		if (cap) this.link.timeout = 4000;
+		try {
+			await this.link.cpsClose();
+		} finally {
+			if (cap) this.link.timeout = prev;
+		}
 	}
 
 	async close() {

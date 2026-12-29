@@ -66,22 +66,16 @@ test("busy INFO stays a transport error and a failed data write aborts its trans
 	assert.deepEqual(ops, [0, 9, 3, 5]);
 });
 
-test("TLE-enabled Full updates keep TLE even when Phase 2 is the default", () => {
-	const lean = { board: "dm32", variant: SATELLITE_PRESET, features: ["SATELLITE_TLE"] };
-	const phase2 = { ...dm32, variant: "p25-phase2", features: "P25_PHASE2" };
-	const releases = [phase2, full, lean];
-	assert.ok(hasSatelliteTle(lean));
+test("the published catalog is the TLE-enabled DM32 Full image", () => {
+	assert.equal(SATELLITE_PRESET, "full");
 	assert.ok(hasSatelliteTle(full));
 	assert.equal(hasSatelliteTle({ ...full, off: "SATELLITE_TLE" }), false);
-	assert.equal(hasSatelliteTle(phase2), false);
-	assert.equal(preferredFirmwarePreset(releases, "dm32"), "p25-phase2");
-	for (const preset of ["custom", "full"])
-		assert.equal(preferredFirmwarePreset(releases, "dm32", preset, full.features), "full");
-	assert.equal(preferredFirmwarePreset(releases, "dm32", lean.variant, lean.features), lean.variant);
+	assert.equal(hasSatelliteTle({ board: "dm36", variant: "full", features: "SATELLITE_TLE" }), true);
+	assert.equal(preferredFirmwarePreset([full], "dm32"), "full");
 });
 
 test("both updater pages explain unavailable TLE and link to their own flasher", () => {
-	for (const lang of ["", "en/"]) {
+	for (const lang of ["en/"]) {
 		const page = readFileSync(new URL("../" + lang + "satellite/index.html", import.meta.url), "utf8");
 		const t = JSON.parse(page.match(/id="i18n">([^<]+)<\/script>/)[1]);
 		for (const key of ["dm32_firmware", "storage_unavailable", "unavailable"])
@@ -89,8 +83,8 @@ test("both updater pages explain unavailable TLE and link to their own flasher",
 		assert.match(page, /href="\.\.\/flash\/"/);
 		const flash = readFileSync(new URL("../" + lang + "flash/index.html", import.meta.url), "utf8");
 		const strings = JSON.parse(flash.match(/id="i18n">([^<]+)<\/script>/)[1]);
-		assert.match(strings["flash.preset." + SATELLITE_PRESET], /Satellite TLE/);
-		assert.match(strings["flash.tle.lean"], /M17.*D-STAR/);
+		assert.match(strings["flash.preset.full"], /Full/);
+		assert.match(strings["flash.tle.enabled"], /Satellite TLE/);
 	}
 });
 
@@ -100,7 +94,7 @@ test("both updater pages offer a BLE push left of the USB/serial push and carry 
 	const toolHash = sha("static/js/tletool.js");
 	assert.ok(tool.includes(`from "./codeplug/ble.js?v=${sha("static/js/codeplug/ble.js")}"`), "BLE transport import carries the current hash");
 	assert.ok(tool.includes(`from "./satellite-radio.js?v=${sha("static/js/satellite-radio.js")}"`), "satellite protocol import carries the current hash");
-	for (const [lang, prefix, label] of [["", "../", "Enviar a la radio por BLE"], ["en/", "../../", "Push to radio over BLE"]]) {
+	for (const [lang, prefix, label] of [["en/", "../../", "Push to radio over BLE"]]) {
 		const page = readFileSync(new URL("../" + lang + "satellite/index.html", import.meta.url), "utf8");
 		const t = JSON.parse(page.match(/id="i18n">([^<]+)<\/script>/)[1]);
 		const ble = page.indexOf(`<button class="btn" type="button" id="satellite-tle-push-ble" disabled>${label}</button>`);
@@ -113,7 +107,7 @@ test("both updater pages offer a BLE push left of the USB/serial push and carry 
 			"tools.satellite.status.ble_denied", "tools.satellite.status.ble_lost", "tools.satellite.status.ble_nodebug",
 			"tools.satellite.status.ble_no_device", "tools.satellite.status.ble_no_answer",
 			"tools.satellite.status.ble_unsupported", "flash.err.no_bluetooth"])
-			assert.ok(t[key]?.trim(), `${lang || "es/"} satellite page has ${key}`);
+			assert.ok(t[key]?.trim(), `en/ satellite page has ${key}`);
 		assert.ok(t["tools.satellite.push_ble"].includes("BLE"));
 	}
 	// The BLE push reuses the codeplug BLE transport and probe, and closes the stream when done.

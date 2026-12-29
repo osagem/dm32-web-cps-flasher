@@ -118,8 +118,8 @@ export class FakeRadio {
 	// "rfoundry-former" (RadioFoundry with its codec where an earlier release placed it: sim.formerSegments).
 	// stubEntry: RadioFoundry built with CONFIG_STUB_ENTRY; adopt: the stub keeps RadioFoundry's USB device (else the port goes away
 	// and serialStream() gives the new one); cutAfter: stub programs before the "cable" is pulled. stubVersion: the
-	// STM32F4 stub's protocol (5: SREAD, the security registers; 4: CONFIG and the record echo; 2 and 3: the DM-1701's
-	// wiring built in); stubConfig: what the stub does with a record it would accept ("ok", "refuse": answers bad
+	// STM32F4 stub's protocol (5: SREAD, the security registers; 4: CONFIG and the record echo; 2 and 3: earlier
+	// stub wiring built in); stubConfig: what the stub does with a record it would accept ("ok", "refuse": answers bad
 	// argument, "garble": accepts it but HELLO echoes different bytes). cpsSecurity false: a build whose codeplug
 	// protocol doesn't serve the security registers (area 10). noMap: a memory chip smaller than the board's flash map
 	// needs: RadioFoundry stores nothing (STORAGE answers unavailable) and gives its radio info (area 9) with the chip's

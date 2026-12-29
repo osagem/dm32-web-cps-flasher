@@ -6,7 +6,7 @@
 // under the model (base, which holds the DMR ID database) is kept by reference: a change to it puts a new image in
 // place, never edits the old one.
 
-const TABLES = ["channels", "zones", "contacts", "rxLists", "dtmfContacts", "aprs", "systems"];
+const TABLES = ["channels", "zones", "contacts", "rxLists", "dtmfContacts", "aprs", "systems", "networks"];
 const LIMIT = 100;
 
 function snapshot(m) {

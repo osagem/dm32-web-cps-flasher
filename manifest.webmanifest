@@ -2,7 +2,7 @@
  "name": "DM32 Web CPS & Flasher",
  "short_name": "DM32 CPS",
  "description": "Flash the DM-32UV and edit its codeplug in the browser. Works without a connection once installed.",
- "start_url": "codeplug/",
+ "start_url": "en/codeplug/",
  "scope": "./",
  "display": "standalone",
  "background_color": "#14161a",

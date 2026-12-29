@@ -5,7 +5,7 @@
 // layer (channelmodes.js). Bytes to fields and back, and the fields the pages show, as data. Talk targets are the
 // contact list's: a group contact is a group, a private one a unit.
 
-import { u8, u16, put16, grow } from "./modebytes.js?v=c16ffd9bbf";
+import { u8, u16, put16, grow } from "./modebytes.js";
 
 export const RAN_MAX = 63, TX_RAN_SET = 0x80, TX_RAN_DEFAULT = 1, RATE_4800 = 0x04;
 export const UNIT_MAX = 65519, ID_ALL = 0xFFFF;
@@ -61,6 +61,21 @@ export const unitFallback = (dmrId) => (dmrId >= 1 && dmrId <= UNIT_MAX ? dmrId 
 
 const ranField = (key, label, extra) => ({ key, label, type: "int", min: 0, max: RAN_MAX, ...extra });
 
+// Type-C trunking (nxdn_codeplug.h NXDN_CP_TRUNK, _TRUNK_ALL: byte 5 bits 0-1): 0 off, 1 the channel's group, 2 every
+// group of the site. The RX frequency is then the site's control channel (nxdn-trunking.md)
+const trunkOf = (b) => ((u8(b, 5) & 1) === 0 ? 0 : (u8(b, 5) & 2) !== 0 ? 2 : 1);
+function decodeNxdn(b) {
+	return { ...decodeConv(b), trunk: trunkOf(b) };
+}
+function encodeNxdn(p, prev = null) {
+	const v = encodeConv(p, prev);
+	const bits = p.trunk === 2 ? 3 : p.trunk === 1 ? 1 : 0;
+	if (!bits && v.length <= 5) return v;	// a block without byte 5 stays as short
+	const w = grow(v, 6);
+	w[5] = (w[5] & ~3) | bits;
+	return w;
+}
+
 export const nxdnKind = {
 	id: 4,
 	feature: "NXDN",
@@ -70,9 +85,9 @@ export const nxdnKind = {
 	defaultTx: true,
 	recordFields: ["contact", "dmrId"],
 	flags: {},
-	newParams: () => ({ rate9600: true, squelch: 0, rxRan: 0, txRan: TX_RAN_DEFAULT, aes: false, keyId: 0 }),
-	decode: decodeConv,
-	encode: encodeConv,
+	newParams: () => ({ rate9600: true, squelch: 0, rxRan: 0, txRan: TX_RAN_DEFAULT, aes: false, keyId: 0, trunk: 0 }),
+	decode: decodeNxdn,
+	encode: encodeNxdn,
 	fields: () => [
 		{ key: "rate9600", label: "editor.nxdn.rate", type: "select", options: () => [[true, "editor.nxdn.rate9600"], [false, "editor.nxdn.rate4800"]] },
 		{ key: "squelch", label: "editor.nxdn.squelch", type: "select", options: () => [[0, "editor.nxdn.squelch0"], [1, "editor.nxdn.squelch1"]] },
@@ -81,6 +96,8 @@ export const nxdnKind = {
 		ranField("txRan", "editor.nxdn.tx_ran", { blank: (p) => txDefault(p.rxRan) }),
 		{ key: "aes", label: "editor.nxdn.aes", type: "bool", help: "editor.nxdn.aes_help" },
 		{ key: "keyId", label: "editor.nxdn.key_id", type: "int", min: 0, max: 63 },
+		{ key: "trunk", label: "editor.nxdn.trunk", type: "select", help: "editor.nxdn.trunk_help",
+			options: () => [[0, "editor.nxdn.trunk0"], [1, "editor.nxdn.trunk1"], [2, "editor.nxdn.trunk2"]] },
 	],
 	validate(c, p, problem) {
 		targetRange(c, problem);

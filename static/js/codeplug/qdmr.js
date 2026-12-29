@@ -5,10 +5,9 @@
 // form qdmr 0.15 writes for this codeplug. Both return notes: what the other side can't hold, so the page can say what
 // was left out. The mapping was learned from qdmr's manual and from files qdmr writes and reads, never its source.
 
-import { parse, stringify, flow, Tag } from "./yaml.js?v=c16ffd9bbf";
-import { LIMITS } from "./records.js?v=4a6f63fa1c";
-import { parseTone } from "./fields.js?v=c16ffd9bbf";
-import { setKind } from "./channelmodes.js?v=dfce712279";
+import { parse, stringify, flow, Tag } from "./yaml.js";
+import { LIMITS } from "./records.js";
+import { parseTone } from "./fields.js";
 
 export class QdmrError extends Error {
 	constructor(code, params = {}) {
@@ -25,13 +24,6 @@ const POWER = { Min: 1, Low: 3, Mid: 6, High: 9, Max: 10 };
 const ALIAS = ["None", "APRS", "Text", "Both"];
 const CALL = { GroupCall: "group", PrivateCall: "private", AllCall: "all" };
 const ALL_CALL_ID = 0xFFFFFF;
-
-// qdmr has native FM and DMR channel forms only.  The editor keeps its extra
-// channel kind in openGD77 so an exported file can return to this editor
-// without silently becoming FM.  qdmr ignores this extension.
-const QDMR_KIND = { P25: 2, NXDN: 4, AM: 5, YSF: 6, M17: 7, DSTAR: 9 };
-const QDMR_KIND_NAME = Object.fromEntries(Object.entries(QDMR_KIND).map(([name, kind]) => [kind, name]));
-const qdmrKind = (v) => QDMR_KIND[text(v).replace(/[-_\s]/g, "").toUpperCase()] || 0;
 
 // qdmr's APRS icon names and the symbol each stands for in the primary table ('/'), as qdmr encodes them
 const ICONS = {
@@ -273,7 +265,6 @@ export function importQdmr(m, yamlText) {
 			continue;
 		}
 		const o = v.openGD77 && typeof v.openGD77 === "object" ? v.openGD77 : {};
-		const kind = qdmrKind(o.channelKind);
 		const loc = fromLocator(text(o.location));
 		const tot = parseDuration(v.timeout);
 		// no per-channel "never": an explicit infinite or 0 takes the radio's TX timeout, like !default
@@ -288,7 +279,6 @@ export function importQdmr(m, yamlText) {
 			aliasTs2: Math.max(0, ALIAS.indexOf(text(o.talkerAliasTS2))), useLocation: !!loc, lat: loc ? loc.lat : 0,
 			lon: loc ? loc.lon : 0, sfr: false, sfrA: 0, sfrB: 0, toneBurst: false,
 		};
-		if (kind) setKind(m, c, kind);
 		if (v.scanList != null) note("scan_lists");
 		if (dmr) {
 			c.colorCode = Math.min(Math.max(Number(untag(v.colorCode)) || 0, 0), 15);
@@ -416,7 +406,6 @@ export function exportQdmr(m) {
 	const chRef = (c) => `ch${chn.get(c)}`;
 
 	const channels = m.channels.map((c) => {
-		const channelKind = QDMR_KIND_NAME[c.kind];
 		const og = {
 			scanZoneSkip: c.zoneSkip, scanAllSkip: c.allSkip, beep: !c.noBeep, powerSave: !c.noEco,
 			location: c.useLocation ? toLocator(c.lat, c.lon) : "",
@@ -429,8 +418,7 @@ export function exportQdmr(m) {
 		if (c.power && !powerName) note("power_level");
 		const common = {
 			id: chRef(c), name: c.name, rxFrequency: frequencyText(c.rxHz), txFrequency: frequencyText(c.txHz),
-			timeout: c.tot ? seconds(c.tot * 1000) : new Tag("!default", ""), rxOnly: c.rxOnly, vox: c.vox ? 1 : "off",
-			openGD77: channelKind ? flow({ ...og, channelKind }) : og,
+			timeout: c.tot ? seconds(c.tot * 1000) : new Tag("!default", ""), rxOnly: c.rxOnly, vox: c.vox ? 1 : "off", openGD77: og,
 		};
 		const aprsRef = c.aprs && typeof c.aprs === "object" && an.has(c.aprs) ? `aprs${an.get(c.aprs)}` : undefined;
 		const power = powerName || new Tag("!default", "");

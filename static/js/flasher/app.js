@@ -43,7 +43,6 @@ import { codecSegments, loadCodec, readCodec, saveCodec } from "./codecsave.js?v
 import { FakeRadio, simulation, randomBytes, rng } from "./fake.js?v=45dbaf244e";
 import { t, tOr, num, LANG, ROOT, HOME, h, download, filePicker, progressBar, stopBars, logBox, notice, button, spinner, panel, localTime, partNames, barsRunning } from "./dom.js?v=c16ffd9bbf";
 import { stepHistory } from "./stephistory.js?v=c16ffd9bbf";
-import { withTables } from "./tetratables.js?v=2f46118023";
 import * as c7ui from "./c7000ui.js?v=e2b056b99c";
 import { variantWarning, variantVerdict } from "./iapui.js?v=45dbaf244e";
 import { groups as variantGroups } from "./variant.js?v=c16ffd9bbf";
@@ -64,7 +63,7 @@ import { showBetaNotice } from "./beta.js?v=c16ffd9bbf";
 import { DROP_OK, START_KEEP, currentBuild, planUpdate } from "./update.js?v=c16ffd9bbf";
 import { languages, initialLanguage, localizedRelease, matchesLanguage } from "./languages.js?v=033f32d810";
 import { loadFirmwareCatalog } from "./releases.js?v=827afb9c73";
-import { SATELLITE_PRESET, availableModules, customFirmwareRelease, hasDstarGaussianTx, hasSatelliteTle, isDb25Multimode, isDb25Ysf, isPhase2Release, isStandardPreset, localBuildCommand, moduleEnabled, moduleMissingDependency, moduleOmissions, phase2Omissions, preferredFirmwarePreset } from "./custommodes.js?v=834ec049b7";
+import { hasDstarGaussianTx, hasSatelliteTle, preferredFirmwarePreset } from "./custommodes.js?v=834ec049b7";
 import { readDfuInfo, choiceFor, hwoptAction, pendingHwopt, majorsFor, runsOriginal, BOOTLOADER } from "./origversion.js?v=c16ffd9bbf";
 import { readOriginal, deviceKind, spiSeconds, Guard } from "./origbackup.js?v=c16ffd9bbf";
 import { toSerial, CLICK_WAIT_MS } from "./netmode.js?v=c16ffd9bbf";
@@ -402,24 +401,15 @@ const noScreen = () => hasNoScreen(S.radio);
 
 async function loadData() {
 	const get = async (name) => (await fetch(`${ROOT}data/${name}`)).json();
-	const [radios, features, variants, fb, site, dm36, catalog, extendedRadio, tetra, signalTools, eyeCandy] = await Promise.all([
-		...["radios.json", "features.json", "variants.json", "flash-boards.json", "site.json", "flash-dm36.json"].map(get),
+	const [radios, features, variants, fb, site, catalog] = await Promise.all([
+		...["radios.json", "features.json", "variants.json", "flash-boards.json", "site.json"].map(get),
 		loadFirmwareCatalog(ROOT),
-		get("extended-radio.json").catch(() => ({})),
-		get("tetra.json").catch(() => ({})),
-		get("signal-tools.json").catch(() => ({})),
-		get("signal-tools-eye-candy.json").catch(() => ({})),
 	]);
-	Object.assign(fb.boards, dm36.boards);
-	Object.assign(fb.c7000.boards, dm36.c7000.boards);
-	fb.c7000.profiles.push(...dm36.c7000.profiles);
-	Object.assign(fb.c7000.codec_maps, dm36.c7000.codec_maps);
 	// repository texts in the page's language where the catalog overrides them (feature.<SWITCH>.*, variant.<id>.*)
 	const feats = features.features.map((f) => ({ ...f, title: tOr(`feature.${f.name}.title`, f.title), help: tOr(`feature.${f.name}.help`, f.help) }));
 	const vars = variants.variants.map((v) => ({ ...v, title: tOr(`variant.${v.id}.title`, v.title), summary: tOr(`variant.${v.id}.summary`, v.summary) }));
 	return { radios: radios.radios, features: feats, groups: features.groups, reported: features.reported || [],
-		variants: vars, fb, site, extendedRadio: { ...extendedRadio, "tetra-rx": tetra,
-			"signal-tools": signalTools, "signal-tools-eye-candy": eyeCandy }, ...catalog };
+		variants: vars, fb, site, ...catalog };
 }
 
 const fb = () => (S.sim ? S.sim.fb : S.data.fb);
@@ -466,7 +456,7 @@ const loaderOffer = () => (!f4Board() ? null : S.now?.kind === "rfoundry" ? S.no
 let f4Json = null;
 const f4StubJson = async () => (f4Json ||= await (await fetch(`${ROOT}data/f4-stub.json`)).json());
 
-// Build options (radios.json flash.build_options, such as the MD-380's band): all chosen, and the value a radio
+// Build options (radios.json flash.build_options): all chosen, and the value a radio
 // running RadioFoundry reports by its debug link name
 const buildOptions = () => S.radio?.flash.build_options || [];
 const optionsChosen = () => buildOptions().every((o) => S.buildOptions?.[o.name]);
@@ -792,7 +782,7 @@ async function getKey(board) {
 		} catch (e) { /* stale: derive again */ }
 	}
 	if (!S.stock) throw new Error(t("flash.err.need_stock_for_key"));
-	// a file for another radio that gives this one's codec (an MD-9600 file for the DM-1701) never gives the key
+	// a file for another radio that gives this one's codec never gives the key
 	const only = S.stock.match?.profile || S.stock.info?.profile;
 	if (only?.file_radio) throw new Error(t("flash.err.codec_only_key", { file: only.name, radio: only.file_radio, board: board.name }));
 	// the opener already derived it from a build it had no profile for
@@ -857,9 +847,7 @@ function render() {
 	S.reportStep = here;
 	// a step this browser can't run (no WebUSB or Web Serial): the manual install kit in its place
 	const missing = S.radio && !S.sim && missingApi(S.radio, S.task, step, { usb: usbSupported(), serial: serialSupported(), stub: stubRoute() });
-	const view = (missing && (() => S.radio.id === "dm36" ? panel(t("flash.prerelease.title"),
-		notice(t("flash.dm36.serial"), "info"), h("a", { href: ROOT + "firmware/dm36/source/dm36.md" }, t("flash.dm36.guide")))
-		: kitView(missing))) || (step === "restore" && bundleBackend(S.bundle)?.views.restore) || (S.radio && backend().views[step])
+	const view = (missing && kitView(missing)) || (step === "restore" && bundleBackend(S.bundle)?.views.restore) || (S.radio && backend().views[step])
 		|| { update: updateView, radio: radioView, build: buildView, bundle: bundleView, symptom: symptomView, recover: recoverView, restart: restartView }[step];
 	if (!missing && transferStep()) app.append(h("p", { class: "notice bad" }, h("strong", {}, t("flash.stay_on_page"))));
 	app.append(view());
@@ -889,7 +877,7 @@ function prereleaseNotice() {
 	const repo = S.data.site.repo;
 	if (S.radio.flash.experimental) return h("div", { class: "notice prerelease", role: "note" },
 		h("p", {}, h("strong", {}, experimentalText(S.radio, "experimental")), " ", experimentalText(S.radio, "notice")),
-		h("p", {}, h("a", { href: new URL(S.radio.flash.experimental_guide || "firmware/dm36/source/dm36.md", new URL(ROOT, document.baseURI)).href },
+		h("p", {}, h("a", { href: new URL(S.radio.flash.experimental_guide || "", new URL(ROOT, document.baseURI)).href },
 			experimentalText(S.radio, "guide"))));
 	return h("div", { class: "notice prerelease", role: "note" },
 		h("p", {}, h("strong", {}, t("flash.prerelease.title")), " ", t("flash.prerelease.text", { radio: S.radio.name })),
@@ -952,8 +940,7 @@ function simLinks() {
 // update: a radio that runs RadioFoundry, reached once, its build kept
 
 // A missing translation does not change the radio's target version.
-const updateVersion = () => S.firmware?.manifest.version || selectedFirmwareRelease(true)?.version ||
-	(S.firmwarePreset === "custom" ? t("flash.preset.custom") : "—");
+const updateVersion = () => S.firmware?.manifest.version || selectedFirmwareRelease(true)?.version || "—";
 
 // One port chooser for every radio: RadioFoundry's USB port, a programming cable, or a BLE transparent adapter (DX32).
 // Whatever answers names the radio, and the radio's backend takes the connection from there (c7000ui.js adoptCable: no
@@ -1035,25 +1022,10 @@ async function connectForUpdate(status, { bluetooth = false, allBluetooth = fals
 	S.current = currentBuild(p, r, S.data.releases.filter((x) => x.board === r.id), S.data.reported, record);
 	S.decided = {};
 	planUpdate(S.current, S.selection, S.decided);
-	// The board can report the Phase 2 image as custom, and feature matching can
-	// mistake an older -p25p2 build for another preset after the catalog changes.
-	const installedPreset = [p.version?.release, p.git].some((v) => /-p25p2$/.test(v)) && firmwareReleases().some(isPhase2Release)
-		? "p25-phase2" : S.current.preset || p.version?.preset;
+	const installedPreset = S.current.preset || p.version?.preset;
 	S.firmware = null;
 	S.build = null;
-	const preferred = preferredFirmwarePreset(firmwareReleases(), r.id, installedPreset, p.features, p.version?.release);
-	if ([p.version?.release, p.git].some((v) => /-tetra$/.test(v)) && extendedRadioRelease("tetra-rx")) {
-		S.firmwarePreset = "tetra-rx";
-	} else if ([p.version?.release, p.git].some((v) => /-sig$/.test(v)) && extendedRadioRelease("signal-tools")) {
-		S.firmwarePreset = "signal-tools";
-	} else if ([p.version?.release, p.git].some((v) => /-vvd4e$/.test(v)) && extendedRadioRelease("signal-tools-eye-candy")) {
-		S.firmwarePreset = "signal-tools-eye-candy";
-	} else if (preferred === "custom" && !S.radio.flash.experimental) {
-		S.firmwarePreset = "custom";
-		S.omittedModules = moduleOmissions(S.current.off, p.features);
-	} else {
-		S.firmwarePreset = preferred === "custom" ? preferredFirmwarePreset(firmwareReleases(), r.id) : preferred;
-	}
+	S.firmwarePreset = preferredFirmwarePreset(firmwareReleases(), r.id, installedPreset, p.features, p.version?.release);
 	S.editBuild = false;
 	diag.note("update: radio", { board: p.board, git: p.git, git_time: p.version?.git_time ?? null, said: p.version?.preset ?? null,
 		start: p.version?.start ?? null, record: record ? (record.from_update ? "update" : "yes") : "no", build: S.current.kind,
@@ -1198,12 +1170,11 @@ function updateView() {
 			h("span", {}, h("b", {}, t("flash.update.backup")), h("span", { class: "why" }, t("flash.update.backup_text"))), h("span"));
 		// the STM32 radios' backup is the one before an install; the HR_C7000 radios' comes in their check step
 		const backupPanel = S.updateBackup && !c7ui.isC7000(S.radio, fb()) && !S.backupDone ? backupNow({ when: "before", onDone: draw }) : null;
-		const custom = S.firmwarePreset === "custom";
 		out.replaceChildren(panel(t("flash.update.title"),
 			h("dl", { class: "kv-list" },
 				h("dt", {}, t("flash.update.radio")), h("dd", {}, S.radio.name),
 				h("dt", {}, t("flash.update.version")), h("dd", {}, t("flash.update.from_to", { from: firmwareName(p.version), to: updateVersion() }))),
-			h("div", { class: "firmware-choices" }, firmwarePresetPicker(draw), radioLanguagePicker(draw)), firmwarePresetNotice(), custom ? customFirmwareOptions(draw) : null, backup, backupPanel, image, status));
+			h("div", { class: "firmware-choices" }, firmwarePresetPicker(draw), radioLanguagePicker(draw)), firmwarePresetNotice(), backup, backupPanel, image, status));
 		const busy = building && !S.build.error;
 		const go = async () => {
 			if (!S.firmware && !S.sim && !selectedFirmwareRelease()) return;
@@ -1213,7 +1184,7 @@ function updateView() {
 			if (S.firmware) next();
 		};
 		S.forward(button(busy ? [spinner(), t("flash.nav.building")] : t(S.editBuild ? "flash.update.to_build" : "flash.update.go"), go,
-			{ primary: true, disabled: busy || ((custom || !S.sim) && !S.firmware && !selectedFirmwareRelease()) || (S.updateBackup && !!backupPanel) }));
+			{ primary: true, disabled: busy || (!S.sim && !S.firmware && !selectedFirmwareRelease()) || (S.updateBackup && !!backupPanel) }));
 	};
 	draw();
 	return out;
@@ -1234,9 +1205,6 @@ function radioView() {
 		r.flash.experimental && ok ? h("span", { class: "small muted" }, experimentalText(r, "card")) : null,
 		...variantLines(r));
 	}));
-	// This firmware has its own BTF installer. Keep it outside the RadioFoundry board/codec pipeline.
-	const rt950 = S.task === "install" && !S.sim;
-	if (rt950) list.append(rt950Card(), ic705Card());
 	const detect = button(t("flash.radio.detect"), async () => {
 		status.replaceChildren(h("p", { class: "muted" }, t("flash.now.connecting")));
 		try {
@@ -1258,43 +1226,8 @@ function radioView() {
 	}, { quiet: true });
 	const status = h("div");
 	S.forward(null);	// picking a radio is the step's action
-	return panel(t("flash.radio.title"), list, rt950 ? rt950SourceLinks() : null,
+	return panel(t("flash.radio.title"), list,
 		S.task === "help" ? null : h("p", { class: "small muted detect" }, t("flash.radio.detect_hint"), " ", detect), status);
-}
-
-const RT950_FLASHER = ROOT + "flash/rt950/?lang=" + LANG;
-const RT950_SOURCE = "https://github.com/donttellmeimcute/RT-950-Pro-Web-Flasher/blob/main/firmware/README.md";
-const RT950_LICENSE = "https://github.com/Hertzz58/Radtel-RT950-Pro-Firmware/blob/6c4d419b71eba8e227d9c0de322a51bbb1b755fc/LICENSE";
-
-// Open705 boots from a prepared microSD. Do not pass it to the serial installer.
-function ic705Card() {
-	const labels = {
-		es: ["Experimental · microSD", "P25 fase 2 solo RX y prueba interna", "Abrir guía de Open705"],
-		en: ["Experimental · microSD", "P25 Phase 2 RX and internal tests only", "Open Open705 guide"],
-		ru: ["Экспериментальная версия · microSD", "P25 фаза 2 только приём и внутренний тест", "Инструкция Open705"],
-		ja: ["実験版 · microSD", "P25 フェーズ 2 は受信と内部テストのみ", "Open705 ガイドを開く"],
-		ko: ["실험 버전 · microSD", "P25 2단계 수신 및 내부 시험 전용", "Open705 안내서 열기"],
-	};
-	const [status, modes, open] = labels[LANG] || labels.en;
-	return h("a", { class: "choice", href: ROOT + "flash/ic705/?lang=" + LANG, "data-radio": "ic705" },
-		h("strong", {}, "Icom IC-705"),
-		h("span", { class: "small" }, status),
-		h("span", { class: "small muted" }, modes),
-		h("span", { class: "small" }, open));
-}
-
-function rt950Card() {
-	return h("a", { class: "choice", href: RT950_FLASHER, "data-radio": "rt950pro" },
-		h("strong", {}, "Radtel RT-950 Pro"),
-		h("span", { class: "small" }, t("flash.rt950pro.experimental")),
-		h("span", { class: "small muted" }, t("flash.rt950pro.card")),
-		h("span", { class: "small" }, t("flash.rt950pro.open")));
-}
-
-function rt950SourceLinks() {
-	return h("p", { class: "small muted" }, "RT-950 Pro: ",
-		h("a", { href: RT950_SOURCE, target: "_blank", rel: "noopener noreferrer" }, t("flash.rt950pro.source")), " · ",
-		h("a", { href: RT950_LICENSE, target: "_blank", rel: "noopener noreferrer" }, t("flash.rt950pro.license")));
 }
 
 // A radio card's hardware variants (board.toml [hardware] variants): which codes are supported, which in development,
@@ -1321,7 +1254,6 @@ function selectRadio(r) {
 	S.buildOptions = { ...r.flash.fixed_options };
 	S.firmwarePreset = preferredFirmwarePreset(S.data.releases, r.id);
 	S.firmwareLanguage = noScreen() ? null : initialLanguage(LANG);
-	S.omittedModules = moduleOmissions();
 	S.ownManifest = null;
 	S.ownImageRequest = null;
 	S.variant = null;	// the hardware variant is read from the radio again
@@ -1332,29 +1264,10 @@ function selectRadio(r) {
 // install: the build (variant, a la carte)
 
 const firmwarePresetId = (release) => release.variant || "full";
-const firmwareReleases = () => S.data.releases.filter((r) => r.board === S.radio.id &&
-	(r.variant !== "ysf" || isDb25Ysf(r)) &&
-	(r.board !== "db25d" || r.variant !== "multimode" || isDb25Multimode(r)));
-// Keep optional profiles separate from standard releases and custom module matching.
-const extendedProfiles = {
-	"tetra-rx": "-tetra", "extended-tx": "-xtx", "extended-fm": "-xfm",
-	"signal-tools": "-sig", "signal-tools-eye-candy": "-vvd4e",
-};
-const isExtendedProfile = () => Object.hasOwn(extendedProfiles, S.firmwarePreset);
-
-function extendedRadioRelease(profile = S.firmwarePreset) {
-	const entry = S.data.extendedRadio?.[profile]?.[S.radio.id];
-	if (profile === "signal-tools" && (S.radio.id !== "dm32" || entry?.variant !== profile)) return undefined;
-	// Vivid is distributed with its original multimode manifest.
-	if (profile === "signal-tools-eye-candy" && (S.radio.id !== "dm32" || entry?.variant !== "multimode")) return undefined;
-	if (!entry || entry.board !== S.radio.id || !entry.version?.endsWith(extendedProfiles[profile])) return undefined;
-	return { ...entry, releaseRoot: ROOT, name: t("flash.preset." + profile) + " · " + entry.version };
-}
+const firmwareReleases = () => S.data.releases.filter((r) => r.board === S.radio.id);
 
 function selectedFirmwareRelease(original = false) {
-	if (isExtendedProfile()) return extendedRadioRelease();
-	const base = S.firmwarePreset === "custom" ? customFirmwareRelease(firmwareReleases(), S.omittedModules)
-		: firmwareReleases().find((r) => firmwarePresetId(r) === S.firmwarePreset);
+	const base = firmwareReleases().find((r) => firmwarePresetId(r) === S.firmwarePreset);
 	return original ? base : localizedRelease(base, S.firmwareLanguage, S.data.languageImages, ROOT);
 }
 
@@ -1369,8 +1282,6 @@ function resetFirmwareChoice() {
 
 function radioLanguagePicker(redraw) {
 	if (noScreen()) return h("p", { class: "small muted" }, t("flash.language.headless"));
-	if (isExtendedProfile())
-		return h("div", { class: "form-row" }, h("span", {}, t("flash.language.radio")), h("b", {}, "English · Español"));
 	const base = selectedFirmwareRelease(true);
 	const choices = Object.entries(languages);
 	if ((base && !selectedFirmwareRelease()) || S.firmwareLanguage === "original")
@@ -1391,15 +1302,9 @@ function radioLanguagePicker(redraw) {
 
 function firmwarePresetPicker(redraw) {
 	const releases = firmwareReleases();
-	const fullTle = releases.some((r) => firmwarePresetId(r) === "full" && hasSatelliteTle(r));
-	const presets = [...new Set(releases
-		.filter((release) => release.variant !== "p25-phase2" || isPhase2Release(release))
-		.filter((release) => release.variant !== SATELLITE_PRESET || hasSatelliteTle(release))
-		.map(firmwarePresetId).filter((id) => isStandardPreset(id) || id === "ysf" || id === "network" || id === SATELLITE_PRESET || id === S.firmwarePreset))];
-	for (const profile of Object.keys(extendedProfiles)) {
-		if (extendedRadioRelease(profile)) presets.push(profile);
-	}
-	if (!S.radio.flash.experimental) presets.push("custom");
+	const presets = [...new Set(releases.map(firmwarePresetId))];
+	if (!presets.length) presets.push("full");
+	const fullTle = presets.includes("full") && releases.some((r) => firmwarePresetId(r) === "full" && hasSatelliteTle(r));
 	return h("label", { class: "form-row" },
 		h("span", {}, t("flash.preset.label")),
 		h("select", { id: "firmware-preset", disabled: !!S.build && !S.build.error, onchange: (e) => {
@@ -1407,58 +1312,15 @@ function firmwarePresetPicker(redraw) {
 			resetFirmwareChoice();
 			redraw();
 		} }, presets.map((id) => h("option", { value: id, selected: id === S.firmwarePreset },
-			(S.radio.id === "db25d" && id === "multimode" ? t("flash.preset.db25d_all") : tOr(`flash.preset.${id}`, id)) + (id === "full" && fullTle ? " · Satellite TLE" : "")))));
+			tOr(`flash.preset.${id}`, id) + (id === "full" && fullTle ? " · Satellite TLE" : "")))));
 }
 
 function firmwarePresetNotice() {
 	const release = S.firmware?.manifest || selectedFirmwareRelease();
-	if (S.firmwarePreset === "signal-tools" && release)
-		return notice(t("flash.signal_tools.info"), "action");
-	if (S.firmwarePreset === "signal-tools-eye-candy" && release) {
-		const entry = extendedRadioRelease();
-		return h("div", { class: "notice action" },
-			h("p", {}, t("flash.eye_candy.info")),
-			h("p", { class: "actions", style: "column-gap: 1.25rem" },
-				entry?.archive ? h("a", { href: ROOT + entry.archive, download: true }, t("flash.eye_candy.archive")) : null,
-				entry?.source ? h("a", { href: ROOT + entry.source, download: true }, t("flash.eye_candy.source")) : null));
-	}
-	if (S.firmwarePreset === "tetra-rx" && release) {
-		const mobile = S.radio.id === "db25d";
-		const modes = mobile ? ["mobile"] : S.radio.id === "dm1801pro" ? ["compact"] : ["tmo", "dmo"];
-		return h("div", { class: "notice info", style: "display:flex;flex-wrap:wrap;gap:1rem;align-items:center" },
-			h("div", { style: "flex:1 1 20rem;min-width:0" },
-				h("b", {}, t("flash.preset.tetra-rx")),
-				mobile ? h("p", {}, h("strong", {}, t("flash.tetra.dbb"))) : null,
-				h("p", {}, t("flash.tetra.info")),
-				h("a", { href: "https://github.com/pyopower/M17Forge", target: "_blank", rel: "noopener noreferrer" }, "M17Forge · pyopower"),
-				" · ", h("a", { href: ROOT + "firmware/tetra/README.md", target: "_blank", rel: "noopener" }, "XE1POC · TMO / DMO")),
-			h("div", { style: "max-width:100%;text-align:center;margin:auto" },
-				h("div", { style: "display:flex;justify-content:center;gap:0.6rem" }, modes.map((mode) =>
-					h("img", { src: ROOT + "static/img/tetra-" + mode + ".png", width: modes.length === 1 ? 220 : 126,
-						style: "min-width:0;max-width:100%;height:auto;border-radius:8px;image-rendering:pixelated",
-						alt: "TETRA " + mode.toUpperCase() }))),
-				h("p", { class: "small muted" }, t("flash.tetra.preview"))));
-	}
-	if (isExtendedProfile() && release)
-		return notice(t(S.firmwarePreset === "extended-tx" ? "flash.extended_tx.bench" : "flash.extended_fm.bench",
-			{ range: S.radio.flash.board === "mduv380" ? "200–260" : "200–350" }), "action");
+	if (!release) return null;
 	const paragraphs = [];
-	if (isDb25Ysf(release) || isDb25Multimode(release))
-		paragraphs.push(h("p", {}, t(release.variant === "multimode" ? "flash.db25d.all" : "flash.db25d.ysf"), " ",
-			h("a", { href: ROOT + "firmware/db25d/source/README.md" }, t("flash.multiboard.guide"))));
-	if (release?.board === "md9600" && firmwareReleases().some((r) => r.variant === "network"))
-		paragraphs.push(h("p", {}, t("flash.md9600.modes")));
-	if (isPhase2Release(release)) {
-		const omitted = phase2Omissions(release).map((name) => tOr(`flash.phase2.omits.${name}`, name));
-		paragraphs.push(h("p", {}, t("flash.phase2.receive")));
-		if (omitted.length) paragraphs.push(h("p", {}, t("flash.phase2.omits", { names: omitted.join(", ") })));
-		paragraphs.push(h("p", {}, t("flash.phase2.setup")));
-	}
-	if (hasSatelliteTle(release)) {
-		paragraphs.push(h("p", {}, t(release.variant === SATELLITE_PRESET ? "flash.tle.lean" : "flash.tle.enabled")));
-	} else if (release?.board === "dm32" && firmwareReleases().some(hasSatelliteTle)) {
-		paragraphs.push(h("p", {}, t("flash.tle.disabled")));
-	}
+	if (hasSatelliteTle(release)) paragraphs.push(h("p", {}, t("flash.tle.enabled")));
+	else if (release.board === "dm32" && firmwareReleases().some(hasSatelliteTle)) paragraphs.push(h("p", {}, t("flash.tle.disabled")));
 	if (hasDstarGaussianTx(release)) paragraphs.push(h("p", {}, t("flash.dstar.gaussian_tx")));
 	return paragraphs.length ? h("div", { class: "notice info" }, ...paragraphs) : null;
 }
@@ -1470,69 +1332,35 @@ function ownFirmwareFields(redraw) {
 	];
 }
 
-function customFirmwareOptions(redraw) {
-	const precompiled = selectedFirmwareRelease();
-	const busy = !!S.build && !S.build.error;
-	const controls = availableModules(firmwareReleases()).map(([id, label]) => {
-		const fieldId = `firmware-mode-${id}`;
-		const input = h("input", {
-			id: fieldId, type: "checkbox", checked: moduleEnabled(id, S.omittedModules),
-			disabled: busy || moduleMissingDependency(id, S.omittedModules),
-			onchange: () => {
-				if (input.checked) S.omittedModules.delete(id);
-				else S.omittedModules.add(id);
-				resetFirmwareChoice();
-				redraw();
-				document.getElementById(fieldId)?.focus();
-			},
-		});
-		return h("label", { class: "toggle" }, input, h("span", {}, tOr(`flash.module.${id}`, label)));
-	});
-	const cmd = precompiled?.language && /^modes-[a-z0-9-]+$/.test(precompiled.variant)
-		? "python3 tools/languages/build.py --board dm32 --variant " + precompiled.variant + " --lang " + precompiled.language
-		: localBuildCommand(S.omittedModules, S.firmwareLanguage);
-	const own = h("details", { class: "small", open: !precompiled },
-		h("summary", {}, t("flash.build.self_title")),
-		h("p", {}, t("flash.preset.custom_help"), " ",
-			h("a", { href: ROOT + (LANG === "es" ? "tools/languages/README.md" : "tools/languages/README.en.md") }, t("flash.preset.instructions"))),
-		h("pre", {}, h("code", {}, cmd)), ownFirmwareFields(redraw));
-	return h("div", {},
-		h("fieldset", {}, h("legend", {}, t("flash.preset.modules")), controls),
-		precompiled ? h("p", { role: "status" }, t("flash.preset.custom_ready", { version: precompiled.version }))
-			: h("p", { role: "status" }, t("flash.preset.custom_missing")),
-		busy ? null : own);
-}
 
 function buildView() {
 	const wrap = h("div", { class: "flasher" });
 	const go = async () => {
-		if (!S.firmware && S.firmwarePreset === "custom" && !selectedFirmwareRelease()) return;
 		if (!S.firmware && S.sim) await ensureFirmware();
 		if (!S.firmware && !S.sim) await requestBuild(draw);
 		if (S.firmware) next();
 	};
 	const draw = () => {
-		const custom = S.firmwarePreset === "custom";
 		const rel = selectedFirmwareRelease();
 		const busy = !!S.build && !S.build.error;
 		S.forward(button(busy ? [spinner(), t("flash.fw.loading")] : t(`flash.nav.to_${stepsFor()[S.step + 1]}`), go,
-			{ primary: true, disabled: busy || (!S.firmware && !rel && (custom || !S.sim)) }));
+			{ primary: true, disabled: busy || (!S.firmware && !rel && !S.sim) }));
 		const image = S.firmware ? notice(t("flash.build.image_ready", { what: S.firmware.source }), "ok")
 			: S.build?.error ? buildErrorNotice(S.build.error)
 			: busy ? h("p", { class: "muted", role: "status" }, spinner(), S.build.text)
-			: S.sim && !custom ? h("p", { class: "small muted" }, t("flash.sim.image")) : null;
+			: S.sim ? h("p", { class: "small muted" }, t("flash.sim.image")) : null;
 		wrap.replaceChildren(panel(t("flash.fw.title"),
 			h("div", { class: "firmware-choices" }, firmwarePresetPicker(draw), radioLanguagePicker(draw)),
 			firmwarePresetNotice(),
-			custom ? customFirmwareOptions(draw) : rel ? h("dl", { class: "kv-list" },
+			rel ? h("dl", { class: "kv-list" },
 				h("dt", {}, t("flash.fw.version")), h("dd", {}, (rel.name || rel.version)),
 				h("dt", {}, t("flash.fw.size")), h("dd", {}, t("flash.fw.kb", { n: Math.round(rel.size / 1024) })),
 				h("dt", {}, "SHA-256"), h("dd", {}, h("code", { class: "small" }, rel.sha256)))
 				: notice(t("flash.build.no_image"), "bad"),
-			custom ? null : h("p", {}, t("flash.fw.lead")),
+			h("p", {}, t("flash.fw.lead")),
 			h("p", { class: "small muted" }, t("flash.fw.codec")),
 			image,
-			custom ? null : h("details", { class: "small" }, h("summary", {}, t("flash.build.self_title")),
+			h("details", { class: "small" }, h("summary", {}, t("flash.build.self_title")),
 				h("p", {}, S.radio.flash.experimental ? experimentalText(S.radio, "own_image") : t("flash.fw.self_text")), ownFirmwareFields(draw))));
 	};
 	draw();
@@ -1625,34 +1453,12 @@ async function requestBuild(redraw) {
 		};
 		const [m, img] = await Promise.all([get(rel.manifest).then((r) => r.json()),
 			get(rel.image).then((r) => r.arrayBuffer()).then((x) => new Uint8Array(x))]);
-		if (rel.board === "db25d" && rel.variant === "multimode" &&
-			(!isDb25Multimode(m) || m.codec?.included !== false || m.codec.profile !== "db25d-018"))
-			throw new Error(t("flash.build.no_image"));
-		if (rel.variant === "ysf" && (!isDb25Ysf(m) || m.codec?.included !== false))
-			throw new Error(t("flash.build.no_image"));
-		if (isExtendedProfile() && (m.codec?.included !== false || m.git_full !== rel.git_full || m.image?.size !== rel.size))
-			throw new Error(t("flash.build.no_image"));
 		if ((rel.language && !matchesLanguage(m, rel)) || m.image?.sha256 !== rel.sha256 || firmwarePresetId(m) !== firmwarePresetId(rel) || m.version !== rel.version)
 			throw new Error(`${rel.manifest} is not the manifest releases.json lists`);
-		if (preset === "signal-tools" || preset === "signal-tools-eye-candy") {
-			const features = new Set(m.features?.split(","));
-			const required = preset === "signal-tools" ? ["SIGNAL_TOOLS"] : ["EYE_CANDY", "VFO_FM", "RSSI_GRAPH"];
-			if (m.board !== "dm32" || m.codec?.profile !== "dm32-049" || features.has("TETRA") ||
-			    !required.every((feature) => features.has(feature)))
-				throw new Error(t("flash.build.no_image"));
-		}
 		await verify(m, img, fb(), S.board.id, S.radio.flash?.fixed_options);
 		if (!current()) return;
-		let fw = { manifest: m, image: img, source: rel.name || t("flash.fw.source", { version: m.version }),
+		const fw = { manifest: m, image: img, source: rel.name || t("flash.fw.source", { version: m.version }),
 			origin: "release", variant: m.variant || "full" };
-		if (preset === "tetra-rx") {
-			if (!["dm32", "dm36", "dm1801pro", "db25d"].includes(m.board) || !m.features?.split(",").includes("TETRA") ||
-			    (m.board === "db25d" && m.codec.profile !== "db25d-018"))
-				throw new Error(t("flash.build.no_image"));
-			fw = await withTables(fw);
-			if (!current()) return;
-			if (fw.tetra !== "empty") throw new Error(t("flash.build.no_image"));
-		}
 		S.firmware = fw;
 		S.build = null;
 	} catch (e) {
@@ -3337,7 +3143,7 @@ function fixChooser(st, go) {
 		backup: [t("flash.help.fix.backup"), t(st.symptom === "channels" ? "flash.help.fix.backup_channels" : "flash.help.fix.backup_text")],
 		stock: [t("flash.help.fix.stock"), t(rec.stockText, { files })],
 	};
-	// a backend's own ways back (the DB25-D's update mode) come after the reinstall
+	// a backend's own ways back come after the reinstall
 	const extra = rec.extra?.(S.radio, fb()) || [];
 	for (const x of extra) opts[x.id] = [t(x.title), t(x.text)];
 	const order = { novoice: ["codec", "backup", "stock"], channels: ["backup"], revert: ["backup", "stock"],
@@ -3433,8 +3239,6 @@ const kitArgs = () => ({ radio: S.radio, board: S.board, firmware: S.firmware, s
 // is random bytes
 function manualKitLine() {
 	if (S.sim || !S.radio) return null;
-	if (S.radio.id === "dm36")
-		return h("p", {}, h("a", { href: ROOT + "firmware/dm36/source/dm36.md" }, t("flash.dm36.guide")));
 	return kitLine(kitArgs);
 }
 

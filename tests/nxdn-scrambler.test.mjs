@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 // Follow the actual editor entry, including when testing an extracted release.
-const page = new URL("../codeplug/index.html", import.meta.url);
+const page = new URL("../en/codeplug/index.html", import.meta.url);
 const src = readFileSync(page, "utf8").match(/<script type="module" src="([^"]+\/js\/editor\/app\.js[^"]*)"/)[1];
 const load = (path) => import(new URL(path, new URL(src, page)));
 const { empty, newChannel, encode, decode } = await load("../codeplug/model.js");

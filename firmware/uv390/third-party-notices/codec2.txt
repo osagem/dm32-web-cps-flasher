@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: MIT
-# Copyright (c) 2026 The RadioFoundry Authors
-# Third-party code in the M17 voice codec (core/codec2, CONFIG_M17), shown on Settings > Advanced > About
-# (tools/gen_about.py). The notice itself: core/codec2/COPYING
-Codec 2: LGPL-2.1

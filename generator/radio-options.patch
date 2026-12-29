@@ -53,8 +53,7 @@
 +			section(t("editor.dm32.options"),
 +				field("splashSeconds", t("editor.dm32.splash"), 2, null, areaKey("splashSeconds")),
 +				onOff("hideClock", t("editor.dm32.clock"), ""),
-+				onOff("fmBusy", t("editor.dm32.busy"), t("editor.dm32.busyHelp")),
-+				onOff("tmoLock", t("editor.dm32.lock"), t("editor.dm32.lockHelp"))),
++				onOff("fmBusy", t("editor.dm32.busy"), t("editor.dm32.busyHelp"))),
 +			section(t("editor.dm32.messages"),
 +				...Array.from({ length: 4 }, (_, i) => field("quickMsg" + i, "DMR " + (i + 1), 32,
 +					t("editor.dm32.messageHelp"), (v) => /^[ -~]{0,32}$/.test(v) ?

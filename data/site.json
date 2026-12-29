@@ -10,19 +10,13 @@
  "community": "https://github.com/donttellmeimcute/DM32-nxdn-p25/issues",
  "languages": [
   {
-   "code": "es",
-   "name": "Español",
-   "dir": "ltr",
-   "locale": "es-ES"
-  },
-  {
    "code": "en",
    "name": "English",
    "dir": "ltr",
    "locale": "en-US"
   }
  ],
- "default_language": "es",
+ "default_language": "en",
  "reports": {
   "sentry_dsn": ""
  },

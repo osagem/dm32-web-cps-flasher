@@ -17,8 +17,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 final class EditorController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
     private var web: WKWebView!
-    private lazy var radio = RadioBluetooth { [weak self] message in self?.send(message) }
-    private var language = Locale.preferredLanguages.first?.hasPrefix("es") == true ? "es" : "en"
     private var sharing = false
 
     override func viewDidLoad() {
@@ -27,22 +25,19 @@ final class EditorController: UIViewController, WKNavigationDelegate, WKScriptMe
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         let controller = config.userContentController
-        guard let scriptURL = Bundle.main.url(forResource: "native-bluetooth", withExtension: "js"),
+        guard let scriptURL = Bundle.main.url(forResource: "native-export", withExtension: "js"),
               let script = try? String(contentsOf: scriptURL, encoding: .utf8) else {
             let label = UILabel(); label.text = "Missing bundled editor resources."
             label.textAlignment = .center; view.addSubview(label); label.frame = view.bounds; return
         }
         controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        controller.add(self, name: "radioMobile")
+        controller.add(self, name: "nativeExport")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.allowsBackForwardNavigationGestures = false
         let title = UILabel()
         title.text = "DM32 CPS"; title.font = .preferredFont(forTextStyle: .headline)
-        let languages = UISegmentedControl(items: ["ES", "EN"])
-        languages.selectedSegmentIndex = language == "es" ? 0 : 1
-        languages.addTarget(self, action: #selector(changeLanguage(_:)), for: .valueChanged)
-        let bar = UIStackView(arrangedSubviews: [title, languages])
+        let bar = UIStackView(arrangedSubviews: [title])
         bar.alignment = .center; bar.distribution = .equalSpacing
         bar.translatesAutoresizingMaskIntoConstraints = false
         web.translatesAutoresizingMaskIntoConstraints = false
@@ -65,31 +60,15 @@ final class EditorController: UIViewController, WKNavigationDelegate, WKScriptMe
     }
 
     private func loadEditor() {
-        guard let url = Bundle.main.url(forResource: "codeplug-editor-\(language)", withExtension: "html") else { return }
+        guard let url = Bundle.main.url(forResource: "codeplug-editor-en", withExtension: "html") else { return }
         web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
-    @objc private func changeLanguage(_ sender: UISegmentedControl) {
-        let desired = sender.selectedSegmentIndex == 0 ? "es" : "en"
-        guard desired != language else { return }
-        sender.selectedSegmentIndex = language == "es" ? 0 : 1
-        let alert = UIAlertController(title: "DM32 CPS", message: language == "es" ?
-            "Cambiar idioma desconecta el radio y recarga el editor. Guarda primero tu trabajo." :
-            "Changing language disconnects the radio and reloads the editor. Save your work first.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: language == "es" ? "Cancelar" : "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self, weak sender] _ in
-            guard let self = self else { return }
-            self.radio.stop(); self.language = desired
-            sender?.selectedSegmentIndex = desired == "es" ? 0 : 1
-            self.loadEditor()
-        })
-        present(alert, animated: true)
-    }
-    @objc private func background() { radio.stop(); UIApplication.shared.isIdleTimerDisabled = false }
+    @objc private func background() { UIApplication.shared.isIdleTimerDisabled = false }
     @objc private func foreground() { UIApplication.shared.isIdleTimerDisabled = true }
 
     private func trusted(_ url: URL?) -> Bool {
         guard let url = url, url.isFileURL,
-              let expected = Bundle.main.url(forResource: "codeplug-editor-\(language)", withExtension: "html") else { return false }
+              let expected = Bundle.main.url(forResource: "codeplug-editor-en", withExtension: "html") else { return false }
         return url.standardizedFileURL.path == expected.standardizedFileURL.path
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -102,17 +81,17 @@ final class EditorController: UIViewController, WKNavigationDelegate, WKScriptMe
         }
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "radioMobile", message.frameInfo.isMainFrame,
+        guard message.name == "nativeExport", message.frameInfo.isMainFrame,
               trusted(message.frameInfo.request.url),
-              let payload = message.body as? [String: Any] else { return }
-        if payload["op"] as? String == "export" { exportFile(payload) }
-        else { radio.handle(payload) }
+              let payload = message.body as? [String: Any],
+              payload["op"] as? String == "export" else { return }
+        exportFile(payload)
     }
     private func send(_ message: [String: Any]) {
         guard let web = web,
               let data = try? JSONSerialization.data(withJSONObject: message, options: [.fragmentsAllowed]),
               let json = String(data: data, encoding: .utf8) else { return }
-        web.evaluateJavaScript("window.__radioMobile?.receive(\(json))", completionHandler: nil)
+        web.evaluateJavaScript("window.__iosExport?.receive(\(json))", completionHandler: nil)
     }
     private func exportFile(_ message: [String: Any]) {
         guard let id = message["id"] as? Int else { return }

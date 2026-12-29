@@ -16,7 +16,7 @@ def publish(root, folder, partial):
     index = {}
     for row in read(root / 'data/releases.json')['releases']:
         board, preset = row['board'], row['variant']
-        if board == 'rt10':
+        if board != 'dm32':
             continue
         _, base = release(root, board, preset)
         if row['sha256'] in index:

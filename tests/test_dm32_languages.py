@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Only a complete, correctly paired release may update the language index."""
+"""Only a complete, correctly paired DM32 Full language archive may update the language index."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -13,8 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools/languages'))
 from build import NAMES, read, write
 from install_dm32 import install
-from prepare_release import stage
-from radio_locale import dm32_ui_stack, encoded, font, set_language, substitute
+from radio_locale import dm32_ui_stack, encoded, font, substitute
 
 
 class ReceiveLabels(unittest.TestCase):
@@ -45,22 +44,6 @@ class ReceiveLabels(unittest.TestCase):
 
 
 class LocalizedStack(unittest.TestCase):
-    def test_dm36_fonts_leave_the_inactive_dm32_board_alone(self):
-        with tempfile.TemporaryDirectory() as tmp, patch('radio_locale.prepare'):
-            tree = Path(tmp)
-            (tree/'tools').mkdir()
-            (tree/'core/ui').mkdir(parents=True)
-            header = tree/'boards/dm32/freertos_board.h'
-            header.parent.mkdir(parents=True)
-            original = ('#if CONFIG_P25 && CONFIG_NXDN && CONFIG_YSF\n'
-                        '#define configTOTAL_HEAP_SIZE\t(32 * 1024 + 512)\n#else\n#endif\n')
-            header.write_text(original)
-            for code in ('ru', 'ja', 'ko', 'en'):
-                with self.subTest(code=code):
-                    set_language(tree, code, board='dm36')
-                    self.assertEqual(header.read_text(), original)
-                    self.assertEqual(read(tree/'tools/strings.json')['language'], code)
-
     def test_dm32_wide_fonts_grow_the_ui_stack_and_heap_together(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)
@@ -86,31 +69,28 @@ class LanguageSync(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.source = self.root/'source'
-        self.source.mkdir()
         self.bundle = self.root/'languages.zip'
         self.index = self.root/'data/firmware-languages.json'
+        base = dict(board='dm32', variant='full', git_full='a'*40, git_time=42, version='current',
+                    features='FM,DMR,LANG_ES', off='LANG_IT', codec=dict(included=False),
+                    format='rfoundry-release/1', image=dict(file='rfoundry-dm32-full.bin',
+                                                             sha256=sha256(b'full').hexdigest()))
+        manifest = self.root/'firmware/dm32/rfoundry-dm32-full.json'
+        write(manifest, base)
+        write(self.root/'data/releases.json', {'releases': [dict(
+            board='dm32', variant='full', version='current', git_time=42,
+            manifest='firmware/dm32/rfoundry-dm32-full.json', sha256=base['image']['sha256'],
+            size=0, features=base['features'], off=base['off'])]})
         self.files = {}
-        sums = []
-        for variant in ('full', 'modes-nxdn', 'p25-phase2'):
-            stem = 'rfoundry-dm32-' + variant
-            base = dict(board='dm32', variant=variant, git_full='a'*40, git_time=42,
-                        version='aaaaaaaa-p25p2' if variant == 'p25-phase2' else 'current',
-                        features='FM,DMR,LANG_ES', off='LANG_IT', codec=dict(included=False),
-                        format='rfoundry-release/1', image=dict(file=stem+'.bin', sha256=sha256(variant.encode()).hexdigest()))
-            path = self.source/(stem+'.json')
-            write(path, base)
-            sums.extend([f"{sha256(path.read_bytes()).hexdigest()}  {path.name}", f"{base['image']['sha256']}  {stem}.bin"])
-            for code in NAMES:
-                name = f'dm32-{variant}-{code}.bin'
-                folder = f'dm32/{variant}/{code}/'
-                data = name.encode()
-                localized = dict(base, language=code, base_sha256=base['image']['sha256'], features='FM,DMR', off='',
-                                 image=dict(file=name, size=len(data), sha256=sha256(data).hexdigest()))
-                self.files[folder+name] = data
-                self.files[folder+'manifest.json'] = json.dumps(localized)
-        (self.source/'SHA256SUMS').write_text('\n'.join(sums))
-        self.assertEqual(stage(self.source, self.root, 'vcurrent'), ['full', 'modes-nxdn', 'p25-phase2'])
+        for code in NAMES:
+            name = f'dm32-full-{code}.bin'
+            folder = f'dm32/full/{code}/'
+            data = name.encode()
+            localized = dict(base, language=code, base_sha256=base['image']['sha256'],
+                             features='FM,DMR', off='',
+                             image=dict(file=name, size=len(data), sha256=sha256(data).hexdigest()))
+            self.files[folder+name] = data
+            self.files[folder+'manifest.json'] = json.dumps(localized)
         write(self.index, {'previous': True})
 
     def archive(self):
@@ -123,16 +103,24 @@ class LanguageSync(unittest.TestCase):
         digest = self.archive()
         install(self.root, self.bundle, digest)
         packs = read(self.index)
-        self.assertEqual(len(packs), 3)
+        self.assertEqual(len(packs), 1)
         for pack in packs.values():
+            self.assertEqual(pack['variant'], 'full')
             self.assertEqual(set(pack['languages']), set(NAMES))
         self.assertEqual((self.root/'firmware/dm32/languages.sha256').read_text().strip(), digest)
 
-    def test_incomplete_or_unexpected_files(self):
+    def test_archive_keeps_only_full_and_ignores_other_presets(self):
+        self.files['dm32/modes-nxdn/en/dm32-modes-nxdn-en.bin'] = b'other'
+        self.files['dm32/modes-nxdn/en/manifest.json'] = '{}'
         self.files['../injected'] = b'unexpected'
-        with self.assertRaises(ValueError):
-            install(self.root, self.bundle, self.archive())
-        del self.files['../injected'], self.files['dm32/full/en/dm32-full-en.bin']
+        install(self.root, self.bundle, self.archive())
+        folder = self.root/'firmware/languages/dm32'
+        self.assertEqual([p.name for p in folder.iterdir()], ['full'])
+        self.assertTrue((folder/'full/en/dm32-full-en.bin').is_file())
+        self.assertFalse((self.root/'injected').exists())
+
+    def test_incomplete_archive_is_refused(self):
+        del self.files['dm32/full/en/dm32-full-en.bin']
         with self.assertRaises(ValueError):
             install(self.root, self.bundle, self.archive())
         self.assertEqual(read(self.index), {'previous': True})
@@ -156,7 +144,6 @@ class LanguageSync(unittest.TestCase):
                 install(self.root, self.bundle, self.archive())
             self.assertEqual(read(self.index), {'previous': True})
 
-    def test_manifest_list_cannot_be_truncated(self):
-        (self.source/'rfoundry-dm32-modes-nxdn.json').unlink()
-        with self.assertRaises(ValueError):
-            stage(self.source, self.root, 'vcurrent')
+
+if __name__ == '__main__':
+    unittest.main()

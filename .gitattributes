@@ -1,9 +1,2 @@
-firmware/dm36/source/bringup.patch -whitespace
-firmware/dm1701/source/port.patch -whitespace
-firmware/md9600/source/multimode.patch -whitespace
 generator/p25-key-id.patch -whitespace
 generator/nxdn-scrambler.patch -whitespace
-firmware/db25d/source/ysf.patch -whitespace
-firmware/db25d/source/multimode.patch -whitespace
-firmware/db25d/source/tetra.patch -whitespace
-generator/tetra-channels.patch -whitespace

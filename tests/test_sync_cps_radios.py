@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Board definitions and site dependencies used when installing the packaged editor."""
-import copy
-import json
+"""The packaged editor install keeps only the DM32 board and English page."""
 import sys
 import unittest
 from pathlib import Path
@@ -11,54 +9,28 @@ sys.path.insert(0, str(ROOT / "tools"))
 import sync_cps  # noqa: E402
 
 
-def site(phase2):
-    dm32 = {"id": "dm32", "name": "Baofeng DM-32UV", "config": {"full": ["DMR", "P25"], "amateur": ["DMR"]},
-            "support": "FM, DMR and P25 voice both ways. Open: an outdoor GPS fix."}
-    dm36 = {"id": "dm36", "name": "Baofeng DM-36", "codeplug": "dm36", "config": {"full": ["DMR"]}}
-    if phase2:
-        dm32["config"]["p25-phase2"] = ["DMR", "P25", "P25_PHASE2"]
-        dm32["support"] += sync_cps.PHASE2_NOTE
-        dm36["config"]["p25-phase2"] = ["DMR", "P25_PHASE2"]
-    return {"planned": [], "radios": [dm32, dm36]}
-
-
 class EditorStaging(unittest.TestCase):
     def test_flasher_asset_checks_run_on_the_assembled_site(self):
-        # The standalone editor archive has no flash/ directory, release record or fork-only BLE flasher module, and
-        # its staged codeplug page has no static/cps/<digest> tree for tests that follow the site's snapshot entry.
+        # Tests that need the site's pages, flasher modules, board catalogs or installed editor digest
+        # run against the site after install; the packaged archive stage has none of them.
         for test in (ROOT / "tests").glob("*.test.mjs"):
             text = test.read_text(encoding="utf-8")
             snapshot = "codeplug/index.html" in text and ("static\\/cps" in text or "static/cps" in text)
-            if snapshot or any(ref in text for ref in ("../flash/", "../data/cps-release.json", "../static/js/flasher/ble.js")):
+            if snapshot or any(ref in text for ref in ("../flash/", "../data/cps-release.json",
+                                                      "../static/js/flasher/ble.js", "../en/codeplug/index.html")):
                 with self.subTest(test=test.name):
                     self.assertIn(test.name, sync_cps.SITE_ONLY_TESTS)
 
+    def test_every_site_only_test_exists(self):
+        for name in sync_cps.SITE_ONLY_TESTS:
+            with self.subTest(test=name):
+                self.assertTrue((ROOT / "tests" / name).is_file(), name)
 
-class EditorRadios(unittest.TestCase):
-    def test_phase2_is_left_out_of_the_site_side(self):
-        # The release's editor has no Phase 2 preset: what the check compares is the site without it
-        self.assertEqual(sync_cps.editor_radios(site(True)), site(False))
-
-    def test_a_site_without_phase2_is_unchanged(self):
-        self.assertEqual(sync_cps.editor_radios(site(False)), site(False))
-
-    def test_the_input_is_not_modified(self):
-        data = site(True)
-        before = copy.deepcopy(data)
-        sync_cps.editor_radios(data)
-        self.assertEqual(data, before)
-
-    def test_another_difference_is_still_a_difference(self):
-        other = site(True)
-        other["radios"][0]["config"]["full"].append("M17")
-        self.assertNotEqual(sync_cps.editor_radios(other), site(False))
-        other = site(True)
-        other["radios"][0]["support"] = "Something else." + sync_cps.PHASE2_NOTE
-        self.assertNotEqual(sync_cps.editor_radios(other), site(False))
-
-    def test_the_note_is_the_one_p25_data_writes(self):
-        generator = (ROOT / "generator/p25_data.py").read_text(encoding="utf-8")
-        self.assertIn(sync_cps.PHASE2_NOTE.strip(), generator)
+    def test_only_the_english_editor_page_is_installed(self):
+        self.assertEqual(sync_cps.PAGES, ("en/codeplug/index.html",))
+        self.assertNotIn("dm36-bluetooth", sync_cps.bluetooth_cps.OVERLAYS)
+        self.assertNotIn("rt950-native-cps-v1", sync_cps.bluetooth_cps.OVERLAYS)
+        self.assertIn("ble-adapter", sync_cps.bluetooth_cps.OVERLAYS)
 
 
 if __name__ == "__main__":

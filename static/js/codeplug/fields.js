@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
+// Copyright (c) 2026 lyra XE1POC (changes)
 // Field encodings of the open-firmware codeplug (docs/spec/open-firmware-cps.md 7.3): BCD frequencies, DMR IDs and
 // tones, 0xFF-padded names, 24-bit locations. The C reference is core/codeplug/codeplug.c. Runs in browsers and Node.
 
@@ -152,6 +153,7 @@ export function put16(b, off, v) {
 }
 
 export function mhz(hz) {
+	if (hz % 10 === 5) return (hz / 1e6).toFixed(6);
 	return hz == null ? "" : (hz / 1e6).toFixed(5).replace(/0{1,2}$/, "");
 }
 
@@ -160,6 +162,9 @@ export function parseFreq(text) {
 	const s = String(text ?? "").trim();
 	if (!/^\d+(\.\d+)?$/.test(s)) return null;
 	const n = Number(s);
+	// 446 MHz channel centers retain a sixth decimal in a receive-only mode tag.
+	const center = Math.round(n < 1e4 ? n * 1e6 : n);
+	if (center >= 446003125 && center <= 446196875 && (center - 446003125) % 6250 === 0) return center;
 	const hz = n < 1e4 ? Math.round(n * 1e5) * 10 : Math.round(n / 10) * 10;
 	return hz > 0 && hz < 1e9 ? hz : null;
 }

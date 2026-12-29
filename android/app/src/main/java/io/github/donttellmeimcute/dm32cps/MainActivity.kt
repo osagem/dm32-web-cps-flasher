@@ -32,7 +32,6 @@ private const val PICK_FILE = 1
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var serial: SerialBridge
-    private lateinit var bluetooth: BluetoothBridge
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +70,6 @@ class MainActivity : Activity() {
         serial = SerialBridge(this, web)
         web.addJavascriptInterface(serial, "AndroidSerial")
         web.addJavascriptInterface(FilesBridge(this), "AndroidFiles")
-        bluetooth = BluetoothBridge(this, web)
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(request.url)
@@ -102,7 +100,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
-        web.loadUrl("https://$HOST/codeplug/index.html")
+        web.loadUrl("https://$HOST/en/codeplug/index.html")
     }
 
     private fun back() {
@@ -120,18 +118,7 @@ class MainActivity : Activity() {
         } else super.onActivityResult(requestCode, resultCode, data)
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == BluetoothBridge.PERMISSION_REQUEST) bluetooth.onPermissionResult()
-    }
-
-    override fun onStop() {
-        bluetooth.stop()
-        super.onStop()
-    }
-
     override fun onDestroy() {
-        bluetooth.close()
         serial.closeAll()
         web.destroy()
         super.onDestroy()

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// The codeplug settings area (docs/spec/codeplug-settings.md): keyed values in one 4 KB sector of the EEPROM image,
+// Copyright (c) 2026 lyra XE1POC (changes)
+// The codeplug settings area (docs/spec/codeplug-settings.md): keyed values in a root sector and an optional channel tag sector of the EEPROM image,
 // for settings the open-firmware layout has no field for. Entries are {key, value: Uint8Array}, in the area's order.
 // A writer keeps the keys it doesn't know byte for byte and never writes over an area of a version it doesn't know.
 
-import { EE } from "./image.js?v=c16ffd9bbf";
-import { crc32 } from "../flasher/bytes.js?v=c16ffd9bbf";
+import { EE } from "./image.js";
+import { crc32 } from "../flasher/bytes.js";
 
 export const KV_ADDR = EE + 0x0E000;
 export const KV_SIZE = 0x1000;
@@ -61,14 +62,30 @@ const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 
 
 // The area in an image's bytes: {state, entries}. state: "valid"; "empty" (an erased sector); "bad" (anything else
 // that isn't a valid area, version 0 too); "newer" (our magic with a later version). Only a valid area has entries
-export function decodeArea(bytes) {
-	const s = bytes.subarray(KV_ADDR, KV_ADDR + KV_SIZE);
-	if (s.length < KV_SIZE) return { state: "empty", entries: [] };
+// A continuation holds only channel mode tags, never identity or key records.
+// The two slots alternate. The sole commit point is the journaled root sector.
+const PRIMARY = 0xF000, ALTERNATE = 0xD000;
+// The final 44 bytes of a color startup image are in sector D. New radios
+// advertise support for a shorter tag page immediately after those bytes.
+const SHARED = 0xD02C;
+const slot = offset => offset === PRIMARY || offset === ALTERNATE || offset === SHARED;
+export const kvSector = offset => offset === SHARED ? ALTERNATE : offset;
+export const kvEnd = offset => kvSector(offset) + KV_SIZE;
+const tag = (e) => e.key >= 0x0400 && e.key < 0x0800;
+const page = (b, a) => b.subarray(a, kvEnd(a));
+export function kvTail(bytes) {
+	if (!bytes || !MAGIC.every((x, i) => bytes[KV_ADDR + i] === x)) return 0;
+	const next = u32(bytes, KV_ADDR + 12);
+	return slot(next) ? next : 0;
+}
+
+function decodePage(s, size = KV_SIZE) {
+	if (s.length !== size) return { state: "empty", entries: [] };
 	if (!MAGIC.every((x, i) => s[i] === x)) return { state: s.every((x) => x === 0xFF) ? "empty" : "bad", entries: [] };
 	// no version 0 was ever written: a damaged byte, not a later version's area that must be left alone
 	if (s[4] !== KV_VERSION) return { state: s[4] > KV_VERSION ? "newer" : "bad", entries: [] };
 	const hdr = s[5], len = u16(s, 6);
-	if (hdr < KV_HDR || hdr + len > KV_SIZE) return { state: "bad", entries: [] };
+	if (hdr < KV_HDR || hdr + len > size) return { state: "bad", entries: [] };
 	const data = s.subarray(hdr, hdr + len);
 	if (crc32(data) !== u32(s, 8)) return { state: "bad", entries: [] };
 	const entries = [];
@@ -80,6 +97,111 @@ export function decodeArea(bytes) {
 		o += 4 + n;
 	}
 	return { state: "valid", entries };
+}
+
+function validTail(s, offset, last = 0x03FF) {
+	const records = decodePage(s, kvEnd(offset) - offset).entries;
+	if (s[5] !== KV_HDR || u32(s, 12) || !records.length) return false;
+	for (const e of records) {
+		if (!tag(e) || e.key <= last) return false;
+		last = e.key;
+	}
+	return true;
+}
+
+export function decodeArea(bytes) {
+	const head = decodePage(page(bytes, KV_ADDR)), offset = kvTail(bytes);
+	if (head.state !== "valid" || !offset) return head;
+	const tail = page(bytes, offset);
+	const last = head.entries.reduce((m, e) => tag(e) ? Math.max(m, e.key) : m, 0x03FF);
+	if (!validTail(tail, offset, last)) return { state: "bad", entries: [] };
+	return { state: "valid", entries: head.entries.concat(decodePage(tail, tail.length).entries) };
+}
+
+// An unrecognized page may belong to another layout. Never claim it.
+function available(s, offset = PRIMARY) {
+	return s.length === kvEnd(offset) - offset && (s.every(x => x === 255) || validTail(s, offset));
+}
+
+export function kvCapacity(bytes, records, hdr) {
+	const free = KV_SIZE - hdr;
+	if (hdr !== KV_HDR || bytes.length < PRIMARY + KV_SIZE ||
+		(kvTail(bytes) === 0 && u32(bytes, KV_ADDR + 12) && decodePage(page(bytes, KV_ADDR)).state === "valid"))
+		return free;
+	if (!available(page(bytes, PRIMARY)) && !kvTail(bytes)) return free;
+	let extra = 0;
+	for (const e of records.filter(tag).sort((a, b) => b.key - a.key)) {
+		if (extra + 4 + e.value.length > KV_SIZE - KV_HDR) break;
+		extra += 4 + e.value.length;
+	}
+	return free + extra;
+}
+
+// Move an in-memory tag page without touching adjacent image bytes.
+function moveTail(bytes, from, to) {
+	if (from === to) return;
+	const src = page(bytes, from), dest = page(bytes, to);
+	const used = KV_HDR + u16(src, 6);
+	if (used > dest.length) throw new RangeError("Too many channel tags for a shared RFKV sector");
+	if (!available(dest, to)) throw new RangeError("File continuation slot is occupied");
+	dest.fill(0xFF);
+	dest.set(src.subarray(0, used));
+	src.fill(0xFF);
+	bytes.set(idValue(to), KV_ADDR + 12);
+}
+
+// A color logo added to a file from older firmware must not destroy its tag header.
+export function makeRoomForSplash(bytes) {
+	if (kvTail(bytes) !== ALTERNATE) return;
+	if (decodeArea(bytes).state !== "valid") throw new RangeError("Damaged RFKV continuation");
+	moveTail(bytes, ALTERNATE, PRIMARY);
+}
+
+// Select an inactive page on the connected radio, regardless of the source file's layout.
+export async function kvUpload(bytes, read, shared = false, hasSplash = null) {
+	const offset = kvTail(bytes);
+	if (!offset) return { tail: 0, old: 0 };
+	if (decodeArea(bytes).state !== "valid") throw new RangeError("Damaged RFKV continuation");
+	const root = await read(KV_ADDR), source = page(bytes, offset);
+	const active = decodePage(root);
+	const old = active.state === "valid" ? u32(root, 12) : 0;
+	if (!["valid", "empty"].includes(active.state) || (old && !slot(old)))
+		throw new RangeError("Cannot replace an unknown RFKV layout");
+	if (old === SHARED && !shared) throw new RangeError("Update radio firmware for shared RFKV and startup images");
+	let target = PRIMARY;
+	if (old) {
+		const block = await read(kvSector(old)), installed = block.subarray(old - kvSector(old));
+		const last = active.entries.reduce((m, e) => tag(e) ? Math.max(m, e.key) : m, 0x03FF);
+		if (!validTail(installed, old, last)) throw new RangeError("Damaged RFKV continuation on radio");
+		const used = KV_HDR + u16(source, 6);
+		const same = sameBytes(installed.subarray(0, used), source.subarray(0, used));
+		// A change to the logo also needs to retire a live D sector before editing it.
+		if (same && (old === PRIMARY || sameBytes(block.subarray(0, SHARED - ALTERNATE), bytes.subarray(ALTERNATE, SHARED))))
+			target = old;
+		else if (old === PRIMARY)
+			target = shared ? SHARED : ALTERNATE;
+	}
+	if (target !== old) {
+		const block = await read(kvSector(target));
+		// A valid retired aligned page can be reclaimed. Otherwise only
+		// a known logo or an erased prefix can be replaced by a logo edit.
+		const retired = target === SHARED && validTail(block, ALTERNATE);
+		if (target === SHARED && !retired && hasSplash) {
+			const prefix = block.subarray(0, SHARED - ALTERNATE);
+			if (!prefix.every(x => x === 255) && !sameBytes(prefix, bytes.subarray(ALTERNATE, SHARED)) && !await hasSplash())
+				throw new RangeError("RFKV continuation slot is occupied");
+		}
+		if (!retired && !available(block.subarray(target - kvSector(target)), target)) {
+			if (target === ALTERNATE && available(block.subarray(SHARED - ALTERNATE), SHARED))
+				throw new RangeError("RFKV continuation slot is occupied. Update firmware to keep the color startup image");
+			throw new RangeError("RFKV continuation slot is occupied");
+		}
+	}
+	// Aligned and shared views of sector D overlap. Relocate through F
+	// when importing an aligned file into a radio with an active F page.
+	if (offset === ALTERNATE && target === SHARED) makeRoomForSplash(bytes);
+	moveTail(bytes, kvTail(bytes), target);
+	return { tail: target, old };
 }
 
 // A key's value: the first entry's (4, "one entry per key"), or null when absent
@@ -201,7 +323,7 @@ export function encodeArea(entries, prev = null) {
 	entries = dedupe(entries);
 	const hdr = prev ? prev[5] : KV_HDR;
 	const len = entries.reduce((n, e) => n + 4 + e.value.length, 0);
-	if (hdr + len > KV_SIZE) throw new RangeError("codeplug settings area full");
+	if (hdr + len > KV_SIZE) throw Object.assign(new RangeError("codeplug settings area full"), { used: len, max: KV_SIZE - hdr });
 	const s = new Uint8Array(KV_SIZE).fill(0xFF);
 	let o = hdr;
 	for (const e of entries) {
@@ -227,11 +349,39 @@ export function encodeArea(entries, prev = null) {
 // Write entries into an image's bytes as the area, only when the sector's bytes change. Refuses (returns false,
 // writes nothing) over an area of a newer version. True when the sector holds the entries afterwards
 export function putArea(bytes, entries) {
-	const state = decodeArea(bytes).state;
+	const state = decodeArea(bytes).state, current = kvTail(bytes);
 	if (state === "newer") return false;
-	const have = bytes.subarray(KV_ADDR, KV_ADDR + KV_SIZE);
-	const s = encodeArea(entries, state === "valid" ? have : null);
-	if (!s.every((x, i) => x === have[i])) have.set(s);
+	if (current && state !== "valid") throw new RangeError("Damaged RFKV continuation");
+	const have = page(bytes, KV_ADDR), prev = state === "valid" ? have : null;
+	const hdr = prev ? prev[5] : KV_HDR;
+	const all = dedupe(entries);
+	let used = all.reduce((n, e) => n + 4 + e.value.length, 0);
+	if (used <= KV_SIZE - hdr) {
+		const one = encodeArea(all, prev);
+		if (current) {
+			one.fill(0, 12, 16);
+			page(bytes, current).fill(0xFF);
+		}
+		have.set(one);
+		return true;
+	}
+	const max = kvCapacity(bytes, all, hdr);
+	if (used > max) throw Object.assign(new RangeError("codeplug settings area full"), { used, max });
+	const overflow = all.filter(tag).sort((a, b) => b.key - a.key);
+	let n = 0;
+	while (used > KV_SIZE - hdr) used -= 4 + overflow[n++].value.length;
+	const tail = overflow.slice(0, n).reverse(), first = tail[0].key;
+	const head = encodeArea(all.filter(e => !tag(e) || e.key < first), prev);
+	const second = encodeArea(tail);
+	let offset = current || PRIMARY;
+	if (offset === SHARED && KV_HDR + u16(second, 6) > kvEnd(offset) - offset) {
+		if (!available(page(bytes, PRIMARY))) throw new RangeError("File continuation slot is occupied");
+		page(bytes, offset).fill(0xFF);
+		offset = PRIMARY;
+	}
+	head.set(idValue(offset), 12);
+	page(bytes, offset).set(second.subarray(0, kvEnd(offset) - offset));
+	have.set(head);
 	return true;
 }
 
@@ -264,10 +414,18 @@ const sameBytes = (a, b) => a === b || (a != null && b != null && a.length === b
 export function areaForWrite(file, radio, base = null, { forceKeys = [] } = {}) {
 	const sector = (b) => b.subarray(KV_ADDR, KV_ADDR + KV_SIZE);
 	const f = decodeArea(file), r = decodeArea(radio);
+	if ((kvTail(file) && f.state !== "valid") || (kvTail(radio) && r.state !== "valid") ||
+		(kvTail(base) && decodeArea(base).state !== "valid")) throw new RangeError("Damaged RFKV continuation");
 	const forced = new Set(forceKeys.filter((key) => getValue(f.entries, key) != null));
 	if (r.state === "newer" && forced.size) throw new RangeError("Newer codeplug settings area; cannot write channel modes safely");
-	const edited = forced.size > 0 || !base || !sector(file).every((x, i) => x === sector(base)[i]);
+	const edited = forced.size > 0 || !base ||
+		(kvTail(file) && !sameBytes(page(file, kvTail(file)), page(base, kvTail(file)))) || !sector(file).every((x, i) => x === sector(base)[i]);
 	if (r.state === "newer" || !edited || f.state !== "valid") {
+		const offset = kvTail(radio);
+		if (offset) {
+			if (!available(page(file, offset), offset)) throw new RangeError("File continuation slot is occupied");
+			file.set(page(radio, offset), offset);
+		}
 		sector(file).set(sector(radio));
 		return;
 	}
@@ -279,5 +437,7 @@ export function areaForWrite(file, radio, base = null, { forceKeys = [] } = {}) 
 		if (!forced.has(key) && sameBytes(getValue(was, key), now)) continue;
 		entries = now == null ? deleteValue(entries, key) : setValue(entries, key, now);
 	}
-	sector(file).set(encodeArea(entries, sector(radio)));
+	if (kvTail(file) || kvTail(radio) || (radio[KV_ADDR + 5] === KV_HDR && !u32(radio, KV_ADDR + 12) && !u32(file, KV_ADDR + 12)))
+		putArea(file, entries);
+	else sector(file).set(encodeArea(entries, sector(radio)));
 }

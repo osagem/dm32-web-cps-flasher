@@ -4,8 +4,8 @@
 // on the channel-mode layer (channelmodes.js). Bytes to fields and back; the fields the pages show are declared here
 // as data (modes.js says how) and drawn by the editor's generic views.
 
-import { u8, u16, u32, s8, put16, put32, grow, hex, unhex } from "./modebytes.js?v=c16ffd9bbf";
-import { ID_MAX } from "./kv.js?v=0b03c0496e";
+import { u8, u16, u32, s8, put16, put32, grow, hex, unhex } from "./modebytes.js";
+import { ID_MAX } from "./kv.js";
 
 export const T3_BLOCK = 39, T3_SITES = 8, T3_LCN = 4094, T3_CTRL = 4;
 
@@ -16,9 +16,10 @@ export const siteMax = (model) => 2 ** (12 - NET_BITS[model & 3]) - 1;
 
 // The options word (1): the bits the editor knows, by field. Others are kept as stored
 export const OPTS = {
+	capPlus: 0x4000, capPlusTx: 0x0800,
 	allCalls: 0x0002, emergencyAny: 0x0004, followAll: 0x0008, learnSystem: 0x0010, privateCalls: 0x0020,
 	registerTalkgroups: 0x0040, acceptAls: 0x0080, acceptKill: 0x0100, noRoaming: 0x0200, acceptStun: 0x0400,
-	ipGateway: 0x1000,
+	ipGateway: 0x1000, dialGroups: 0x2000,
 };
 const OPT_MASK = Object.values(OPTS).reduce((a, b) => a | b, 0);
 
@@ -82,10 +83,10 @@ export const validKey = (k) => /^[0-9A-Fa-f]{32}$/.test(String(k ?? "").replace(
 
 const range = (lo, hi) => ({ type: "int", min: lo, max: hi });
 // Each option's section in the system form, and its help (editor.t3.opt.<key>_help) where it has one
-const OPT_SECTION = { learnSystem: "identity", allCalls: "calls", emergencyAny: "calls", followAll: "calls", privateCalls: "calls",
-	registerTalkgroups: "radio", ipGateway: "radio", acceptAls: "commands", acceptKill: "commands", acceptStun: "commands",
+const OPT_SECTION = { capPlus: "radio", capPlusTx: "radio", learnSystem: "identity", allCalls: "calls", emergencyAny: "calls", followAll: "calls", privateCalls: "calls",
+	registerTalkgroups: "radio", dialGroups: "radio", ipGateway: "radio", acceptAls: "commands", acceptKill: "commands", acceptStun: "commands",
 	noRoaming: "roaming" };
-const OPT_HELP = new Set(["learnSystem", "allCalls", "followAll", "registerTalkgroups", "ipGateway", "acceptAls", "acceptKill",
+const OPT_HELP = new Set(["capPlus", "capPlusTx", "learnSystem", "allCalls", "followAll", "registerTalkgroups", "dialGroups", "ipGateway", "acceptAls", "acceptKill",
 	"acceptStun", "noRoaming"]);
 const optionFields = (section) => Object.keys(OPTS).filter((k) => OPT_SECTION[k] === section).map((k) =>
 	({ key: k, label: `editor.t3.opt.${k}`, type: "bool", section, help: OPT_HELP.has(k) ? `editor.t3.opt.${k}_help` : undefined }));
@@ -169,7 +170,19 @@ export const t3System = {
 		if (f.sites.length > T3_SITES) problem.err("sites", "too_many", { max: T3_SITES, count: f.sites.length });
 		if (f.sites.some((x) => !Number.isInteger(x) || x < 0 || x > siteMax(f.model))) problem.err("sites", "range", { min: 0, max: siteMax(f.model) });
 		const ctrl = chans.filter((c) => c.control).length;
-		if (ctrl > T3_CTRL) problem.warn("entries", "t3_ctrl_extra", { max: T3_CTRL });
+		if ((f.capPlusTx && (!f.capPlus || !s.tx)) || (f.capPlus && f.dialGroups))
+			problem.err("capPlusTx", "cap_access");
+		if (f.capPlus) {
+			const rows = chans.filter(c => c.cls === 0);
+			if (!rows.some(c => c.control) || new Set(rows.map(c => c.chan)).size !== rows.length ||
+			    new Set(rows.map(c => c.rxHz)).size !== rows.length ||
+			    rows.some(c => !Number.isInteger(c.chan) || c.chan < 1 || c.chan > 8 ||
+			        !(c.rxHz > 0) || (f.capPlusTx && !(c.txHz > 0))))
+				problem.err("entries", "cap_plan");
+			if (f.capPlusTx && !(Number.isInteger(s.ownId) && s.ownId > 0 && s.ownId <= 65535))
+				problem.err("ownId", "range", { min: 1, max: 65535 });
+		}
+		if (!f.capPlus && ctrl > T3_CTRL) problem.warn("entries", "t3_ctrl_extra", { max: T3_CTRL });
 		if (s.ownId > ID_MAX) problem.err("ownId", "range", { min: 0, max: ID_MAX });
 	},
 };

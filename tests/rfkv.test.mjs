@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-const page = new URL("../codeplug/index.html", import.meta.url);
+const page = new URL("../en/codeplug/index.html", import.meta.url);
 const entry = new URL(readFileSync(page, "utf8").match(/<script type="module" src="([^"]+\/js\/editor\/app\.js[^"]*)"/)[1], page);
 const load = path => import(new URL(path, entry));
 const { kvTail, KV_ADDR, KV_SIZE, putArea, decodeArea, areaForWrite } = await load("../codeplug/kv.js");

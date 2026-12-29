@@ -88,7 +88,6 @@ for f in csv.js stock_baofeng.js mode_m17.js mode_dstar.js mode_t3.js fastlink.j
 	if [ -f "$OUT/static/js/codeplug/$f" ]; then cp "$OUT/static/js/codeplug/$f" "$W/site/static/js/codeplug/"; fi
 done
 cp "$OUT/static/js/support.js" "$OUT/static/js/kofi-supporters.js" "$W/site/static/js/"
-cp "$OUT/data/flash-dm36.json" "$W/site/data/"
 for f in app.js c7000.js c7000ui.js c7000v1.js languages.js releases.js custommodes.js fakec7000.js iapui.js link.js migrate.js trail.js vendorfile.js; do
 	cp "$OUT/static/js/flasher/$f" "$W/site/static/js/flasher/"
 done

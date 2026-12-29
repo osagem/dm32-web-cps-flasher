@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 // Follow the same editor entry as the browser, including in an extracted release.
-const page = new URL("../codeplug/index.html", import.meta.url);
+const page = new URL("../en/codeplug/index.html", import.meta.url);
 const html = readFileSync(page, "utf8");
 const entry = new URL(html.match(/<script type="module" src="([^"]+\/js\/editor\/app\.js[^"]*)"/)[1], page);
 const load = (path) => import(new URL(path, entry));
@@ -41,29 +41,13 @@ test("CRC reject modes survive a CPS write and reread", () => {
 	}
 });
 
-test("dPMR memories round-trip with transmit disabled", () => {
-	const m = empty();
-	const ch = newChannel({ name: "dPMR", rxHz: 446150000 });
-	m.channels.push(ch);
-	setKind(m, ch, 10);
-	const saved = decode(encode(m)).channels[0];
-	assert.equal(saved.kind, 10);
-	assert.equal(saved.rxOnly, true);
-	assert.equal(saved.tagTx, false);
-});
-
-test("CSV preserves all CRC modes, existing values in partial files and dPMR memories", () => {
+test("CSV preserves all CRC modes and existing values in partial files", () => {
 	const m = empty();
 	for (let i = 0; i < 3; i++)
 		m.channels.push(newChannel({ name: "DMR" + i, mode: "dmr", crcRejects: i }));
-	const d = newChannel({ name: "dPMR" });
-	m.channels.push(d);
-	setKind(m, d, 10);
 	const dest = empty();
 	assert.deepEqual(importTable(dest, exportTable(m, "channels"), "channels").problems, []);
 	assert.deepEqual(dest.channels.slice(0, 3).map(c => c.crcRejects), [0, 1, 2]);
-	assert.equal(dest.channels[3].kind, 10);
-	assert.equal(dest.channels[3].rxOnly, true);
 	assert.deepEqual(importTable(dest, "Name,Mode,RX Frequency\nDMR2,DMR,446.1\n", "channels").problems, []);
 	assert.equal(dest.channels.find(c => c.name === "DMR2").crcRejects, 2);
 });

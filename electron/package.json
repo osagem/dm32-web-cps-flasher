@@ -3,7 +3,7 @@
   "productName": "DM32 Codeplug Editor",
   "version": "0.2.0",
   "description": "Offline codeplug editor for the DM-32UV (Open25-DM32): edit channels, zones and contacts, CSV and qdmr YAML, and read or write the radio over its USB cable.",
-  "homepage": "https://github.com/donttellmeimcute/dm32-web-cps-flasher",
+  "homepage": "https://github.com/osagem/dm32-web-cps-flasher",
   "main": "main.js",
   "author": "lyra XE1POC",
   "license": "MIT",
@@ -14,7 +14,7 @@
   },
   "build": {
     "appId": "io.github.donttellmeimcute.dm32cps.editor",
-    "files": ["main.js", "codeplug-editor-*.html", "icon.png"],
+    "files": ["main.js", "codeplug-editor-en.html", "icon.png"],
     "win": { "target": ["nsis", "zip"], "icon": "icon.png" },
     "linux": { "target": ["AppImage", "deb"], "category": "Utility;HamRadio", "icon": "icon.png", "maintainer": "lyra XE1POC <24362190+donttellmeimcute@users.noreply.github.com>" },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }

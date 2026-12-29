@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 lyra XE1POC
 // RadioFoundry startup image assets in the codeplug.
-import { crc32 } from "../flasher/bytes.js?v=c16ffd9bbf";
-import { decodeArea, deleteValue, getValue, putArea, setValue } from "./kv.js?v=0b03c0496e";
+import { crc32 } from "../flasher/bytes.js";
+import { makeRoomForSplash, decodeArea, deleteValue, getValue, putArea, setValue } from "./kv.js";
 export const BOOT_IMAGE_KEY = 0x2000;
 export const BOOT_IMAGE_EDGE = 64;
 export const BOOT_IMAGE_BYTES = BOOT_IMAGE_EDGE ** 2 / 4;
@@ -120,6 +120,10 @@ export function bootColorIndex(image, pixel) {
 	return (image[COLOR_TABLE_SIZE + (pixel >> 1)] >> (pixel & 1 ? 0 : 4)) & 15;
 }
 
+export function hasColorHeader(record) {
+	return record.length >= HEADER_SIZE && new DataView(record.buffer, record.byteOffset, HEADER_SIZE).getUint32(0, true) === COLOR_MAGIC;
+}
+
 function colorRecord(bytes) {
 	return bytes.subarray(...BOOT_COLOR_AREA);
 }
@@ -137,6 +141,7 @@ export function decodeBootColor(bytes, legacy) {
 export function encodeBootColor(bytes, color, legacy) {
 	const record = colorRecord(bytes);
 	if (bootColorValid(color) && bootImageValid(legacy)) {
+		makeRoomForSplash(bytes);
 		const header = new DataView(record.buffer, record.byteOffset, HEADER_SIZE);
 		header.setUint32(0, COLOR_MAGIC, true);
 		header.setUint32(4, crc32(legacy), true);
@@ -157,6 +162,7 @@ export function bootColorForWrite(file, radio, base, { bootColor, bootImage }, f
 	const edited = bootColor === null || (bootColorValid(bootColor)
 		&& (fromFile || !original || record.some((v, i) => v !== original[i])));
 	if (!edited) {
+		if (hasColorHeader(current)) makeRoomForSplash(file);
 		record.set(current);
 		return;
 	}

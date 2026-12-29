@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// The C7 stub over WebSerial: flash access for the HR_C7000 radios (DM-32UV, DM-1801 Pro, DB25-D) through the RAM
+// The C7 stub over WebSerial: flash access for the DM-32UV through the RAM
 // monitor stub/stubtool.py loads, ported from that tool (its protocol, its retries, its checks). One image, the universal
 // stub, serves every radio: it copies itself to its run address wherever it was loaded, and the page sends it the
 // board's profile (CONFIG) after HELLO and checks the echo before any write. Two ways to get the stub running:
@@ -180,7 +180,7 @@ export class Stub {
 		this.retries = retries;
 		this.retried = 0;
 		this.info = null;
-		this.size = {};		// per-radio memory sizes where they differ from MEM (the DB25-D's program flash is 2 MB)
+		this.size = {};		// per-radio memory sizes where they differ from MEM
 		this.v6 = null;		// the universal stub's HELLO fields (protocol 6); null for an older stub
 		this.sectorOp = false;	// protocol 7: whole-sector writes (op 0x0E); else one SPI request per step
 		this.configured = null;	// the board profile the stub confirmed after CONFIG
@@ -516,8 +516,7 @@ export class Stub {
 
 	// Send the board's profile to the universal stub (CONFIG, op 0x0D: clock, power latch and key pins, LEDs, board id,
 	// flags, the UART this request came in on) and check the echo in the next HELLO. Writes wait for this. The clock is
-	// the APB clock, measured (24 MHz under the boot ROM, 36 MHz on the DB25-D, 84 MHz under RadioFoundry on the DM-32UV and
-	// DM-1801 Pro). An older stub has no CONFIG. The LED pins: the profile's, else the stub's own.
+	// the APB clock, measured (24 MHz under the boot ROM, 84 MHz under RadioFoundry on the DM-32UV). An older stub has no CONFIG. The LED pins: the profile's, else the stub's own.
 	async configure(profile, led = profile?.led || DEFAULT_LED) {
 		if (profile?.protect) this.protect = profile.protect;
 		if (!this.v6) return;

@@ -1,17 +1,15 @@
 # DM32 CPS for iPhone and iPad (experimental)
 
-This native WKWebView shell bundles the existing CPS, not an independently guessed codeplug format.
-ES/EN, file import/export, offline editing, and DM36 ET25 BLE (FFE1/FFE2/FFE3) share the existing CPS transport.
-The native layer exposes only BLE discovery, connection, notification and paced CPS data writes to the packaged editor.
-There is no iOS USB-serial implementation for arbitrary programming cables. Other models can use file editing on iOS,
-and their existing wired transports on Android or desktop. Hardware capability checks remain in the original editor.
+This native WKWebView shell bundles the existing English DM32 CPS editor, not an independently guessed codeplug format.
+File import/export and offline editing use the same editor as the website, and downloads are handed to the iOS share
+sheet by `mobile/ios-export.js`. There is no iOS USB-serial implementation for programming cables and WKWebView does
+not provide Web Bluetooth, so radio connections on iOS are limited to files; use Android or a desktop browser for USB
+or BLE connections to the radio.
 
 ## Use
 
-On a DM36 running a compatible build, Settings → Connections → Host port → Bluetooth.
-Open the app, select DM36 Bluetooth and Read from radio. Select the nearby ET25SE_BLE device explicitly.
-Read and export a backup before editing; keep the app in the foreground. After any disconnect, read again before writing.
-Disconnect and restore Host port → Cable when done. The radio's BLE link is not an authenticated pairing.
+Open the app, edit a codeplug or import a backup file, and export the result through the share sheet. Read and export a
+backup before editing. Use a desktop browser or the Android app to read from or write to the DM-32UV over USB or BLE.
 
 ## GitHub Actions and TestFlight
 
@@ -49,5 +47,5 @@ remain subject to Apple and account settings. No production credentials are need
 The editor can handle radio privacy settings and encrypted backups. Review Apple's encryption/export-compliance
 questions accurately for your distribution; no automatic claim of exemption is made.
 
-No physical radio or iPhone has been tested by CI. Test a read/backup, edit, write and verified reread on the actual
-DM36; also test disconnects and cable transfers on each Android-supported board before recommending the beta.
+No physical radio or iPhone has been tested by CI. Test file import, editing and share-sheet export on an actual
+iPhone or iPad before recommending the beta.

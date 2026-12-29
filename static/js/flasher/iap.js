@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// IAP, a vendor loader's update mode on the programming cable (a board's radios.json flash.update_mode "iap"; the
-// DB25-D PRO's, entered with P1 held at power-on, docs/spec/hardware-db25d.md 7). It writes an image to the
+// IAP, a vendor loader's update mode on the programming cable (a board's radios.json flash.update_mode "iap").
+// It writes an image to the
 // application area: the recovery route when neither a stock console, RadioFoundry nor the first stage's power-on window answers.
 // The loader starts what it wrote at a power-on when it begins with the board's first stage signature
 // (flash.first_stage, from board.mk BOOT_SIZE and BOOT_SIGNATURE).

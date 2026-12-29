@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 test("published CPS offers D-STAR and reopens a simplex memory as D-STAR", async () => {
- const html = readFileSync(new URL("../codeplug/index.html", import.meta.url), "utf8");
+ const html = readFileSync(new URL("../en/codeplug/index.html", import.meta.url), "utf8");
  const labels = JSON.parse(html.match(/id="i18n">(.+?)<\/script>/s)[1]);
  const root = new URL("../" + html.match(/static\/cps\/[a-f0-9]+\/js\//)[0], import.meta.url);
  const {channelForm} = await import(new URL("editor/views.js", root));

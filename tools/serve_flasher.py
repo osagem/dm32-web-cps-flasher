@@ -130,9 +130,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
     handler = functools.partial(LocalSite,directory=str(ROOT))
     with ThreadingHTTPServer(('127.0.0.1',args.port),handler) as server:
-        url = 'http://127.0.0.1:%d/flash/' % server.server_port
+        url = 'http://127.0.0.1:%d/en/flash/' % server.server_port
         print('Flasher local  '+url,flush=True)
-        print('Mantén esta ventana abierta durante la instalación. Pulsa Ctrl+C para salir.',flush=True)
+        print('Keep this window open while flashing. Press Ctrl+C to exit.',flush=True)
         if not args.no_browser:
             launch(url)
         try:

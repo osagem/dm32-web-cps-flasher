@@ -5,7 +5,7 @@
 const { app, BrowserWindow, Menu, session } = require("electron");
 const path = require("path");
 
-const page = () => path.join(__dirname, app.getLocale().startsWith("es") ? "codeplug-editor-es.html" : "codeplug-editor-en.html");
+const page = () => path.join(__dirname, "codeplug-editor-en.html");
 
 app.whenReady().then(() => {
 	// Web Serial: grant the editor's port requests. ponytail: single-radio setups — the first port wins; a picker

@@ -7,7 +7,7 @@ Website (HTML, CSS, JavaScript, data/, downloads/, tools/)
   https://github.com/radiofoundry/radiofoundry
   Modified in 2026 by lyra XE1POC: DM-32UV only; installs the firmware image hosted on this site instead of
   requesting builds from the RadioFoundry build service; no flash log, problem reports or file samples are sent to
-  the RadioFoundry backend; Spanish default with English; branding and pink accent. Every file keeps its SPDX header.
+  the RadioFoundry backend; English-only site; branding and pink accent. Every file keeps its SPDX header.
   downloads/rfoundry-tool.zip is RadioFoundry's rfoundry command-line tool (MIT) for the flasher's manual install kit.
 
 Firmware image (firmware/dm32/)
@@ -18,11 +18,6 @@ Firmware image (firmware/dm32/)
   Corresponding source: https://github.com/donttellmeimcute/DM32-nxdn-p25
   The image does not contain the AMBE codec. Hardware-unverified laboratory build.
 
-Radioddity DB25-D PRO C4FM / YSF and Multimode (firmware/db25d/ and firmware/languages/db25d/)
-  Port by lyra XE1POC, based on RadioFoundry (MIT, The RadioFoundry Authors) and the DM32 derivative above.
-  Combined firmware GPL-3.0-or-later. The original component licenses and credits apply.
-  Corresponding source, pins, credits and build instructions in firmware/db25d/source/.
-
 Not included
   No AMBE/AMBE+2 codec bytes (DVSI), no rfoundry_dm32.codec.bin and no Baofeng stock firmware are part of this
   repository. The flasher reads the codec from the user's radio or from a stock firmware file the user selects, and
@@ -30,11 +25,5 @@ Not included
 
 Baofeng, DVSI and AMBE are trademarks of their respective owners.
 
-TETRA RX (firmware/tetra, static/js/flasher/tetratables.js, tests/tetratables.test.mjs)
-  M17Forge by pyopower and contributors, GPL-3.0-or-later. Source revision 3e383b9e04e423e4b1b18edf9c8d66117c0fd8e0.
-  https://github.com/pyopower/M17Forge
-  Includes work from mbelib-neo by arancormonk (ACELP, GPL-2.0-or-later) and tetra-kit (Reed-Muller, GPL-3.0).
-  Port and flasher integration by lyra XE1POC. The combined TETRA flasher is provided under GPL-3.0-or-later.
-  Original MIT files retain their licenses. See firmware/LICENSES/GPL-3.0-or-later.txt and firmware/tetra/README.md.
-  No ETSI codebooks or AMBE codec are distributed. The user can provide the ETSI archive locally for clear voice.
+Credits
   Thanks to W5ADH for Bubbles and to 9V1BF for RF-B waveform validation.

@@ -20,9 +20,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = os.path.join(ROOT, "firmware", "dm32")
-PAGES = ("index.html", "404.html", "flash/index.html", "codeplug/index.html",
-	 "en/index.html", "en/404.html", "en/flash/index.html", "en/codeplug/index.html",
-	 "ru/flash/index.html", "ja/flash/index.html", "ko/flash/index.html")
+PAGES = ("en/index.html", "en/404.html", "en/flash/index.html", "en/codeplug/index.html")
 
 
 def read_release(man_path):
@@ -30,11 +28,8 @@ def read_release(man_path):
 		m = json.load(f)
 	if m.get("format") != "rfoundry-release/1" or m.get("board") != "dm32":
 		sys.exit("not a DM-32 rfoundry-release/1 manifest")
-	if m.get("variant") == "p25-phase2":
-		features = set(m.get("features", "").split(","))
-		if (not {"P25", "P25_TRUNK", "P25_PHASE2"} <= features or
-			m.get("version") != m.get("git_full", "")[:8] + "-p25p2"):
-			sys.exit("invalid experimental P25 Phase 2 manifest")
+	if m.get("variant", "full") != "full":
+		sys.exit("only the DM32 Full firmware is published on this site")
 	name = m["image"]["file"]
 	with open(os.path.join(os.path.dirname(os.path.abspath(man_path)), name), "rb") as f:
 		image = f.read()
@@ -54,26 +49,20 @@ def read_release(man_path):
 
 
 def main(man_paths):
-	releases = [read_release(path) for path in man_paths]
-	releases.sort(key=lambda value: value[0]["variant"] != "full")
-	full = releases[0][0]
-	presets = {entry["variant"] for entry, _, _ in releases}
-	names = {entry["image"] for entry, _, _ in releases}
-	if full["variant"] != "full" or len(presets) != len(releases) or len(names) != len(releases):
-		sys.exit("expected one full image and at most one image per variant")
-	if any(m.get("git_full") != releases[0][1].get("git_full") or
-	       (e["variant"] != "p25-phase2" and e["version"] != full["version"]) for e, m, _ in releases):
-		sys.exit("all variants must come from the same firmware release")
+	if len(man_paths) != 1:
+		sys.exit("expected exactly one DM32 Full firmware manifest")
+	full, m, image = read_release(man_paths[0])
+	releases = [[full, m, image]]
 	for old in os.listdir(DIR):
 		if old.startswith("rfoundry-dm32-"):
 			os.remove(os.path.join(DIR, old))
 	sums = []
-	for entry, m, image in releases:
+	for entry, manifest, image in releases:
 		name = os.path.basename(entry["image"])
 		manifest_name = os.path.basename(entry["manifest"])
 		with open(os.path.join(DIR, name), "wb") as f:
 			f.write(image)
-		text = json.dumps(m, indent=2) + "\n"
+		text = json.dumps(manifest, indent=2) + "\n"
 		with open(os.path.join(DIR, manifest_name), "w", encoding="utf-8", newline="\n") as f:
 			f.write(text)
 		sums.append("%s  %s\n%s  %s\n" %
@@ -81,13 +70,11 @@ def main(man_paths):
 	with open(os.path.join(DIR, "SHA256SUMS"), "w", encoding="ascii", newline="\n") as f:
 		f.writelines(sums)
 	catalog = os.path.join(ROOT, "data", "releases.json")
-	with open(catalog, encoding="utf-8") as f:
-		other_boards = [e for e in json.load(f)["releases"] if e["board"] != "dm32"]
 	with open(catalog, "w", encoding="utf-8", newline="\n") as f:
-		f.write(json.dumps({"releases": [e for e, _, _ in releases] + other_boards}, indent=1, ensure_ascii=False) + "\n")
+		f.write(json.dumps({"releases": [e for e, _, _ in releases]}, indent=1, ensure_ascii=False) + "\n")
 	pages = stamp_pages(full)
-	print("%s, %d firmware variants, data/releases.json and %d pages updated" %
-	      (full["version"], len(releases), pages))
+	print("%s, 1 firmware variant, data/releases.json and %d pages updated" %
+	      (full["version"], pages))
 
 
 # The footer's stamp ("Changelog · <site git> · <site build time>") stayed at the last site build, so after a firmware
@@ -132,8 +119,8 @@ def stamp_pages(entry):
 		stamped, n = STAMP.subn(lambda m: m[1] + stamp, text)
 		if n != 1:
 			sys.exit("%s: no build stamp to update" % page)
-		if page in ("index.html", "en/index.html"):
-			stamped = stamp_home(stamped, "../" if page.startswith("en/") else "", entry)
+		if page == "en/index.html":
+			stamped = stamp_home(stamped, "../", entry)
 		if stamped != text:
 			with open(path, "w", encoding="utf-8", newline="\n") as f:
 				f.write(stamped)

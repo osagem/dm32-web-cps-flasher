@@ -8,14 +8,14 @@
 // mode is offered for a new channel only when the radio reports it or the codeplug already holds it; with none, every
 // mode is offered (validation warns once a radio that lacks one connects).
 
-import { t3Kind, t3System } from "./mode_t3.js?v=1a101b7bc6";
-import { p25Kind, p25TrunkKind, p25System } from "./mode_p25.js?v=6276ed067d";
-import { nxdnKind, nxdnScramblerKind } from "./mode_nxdn.js?v=6276ed067d";
-import { amKind } from "./mode_am.js?v=c16ffd9bbf";
-import { ysfKind } from "./mode_ysf.js?v=d0af9dc2fd";
+import { t3Kind, t3System } from "./mode_t3.js";
+import { p25Kind, p25TrunkKind, p25System } from "./mode_p25.js";
+import { nxdnKind, nxdnScramblerKind } from "./mode_nxdn.js";
+import { amKind } from "./mode_am.js";
+import { ysfKind } from "./mode_ysf.js";
 
-import { m17Kind } from "./mode_m17.js?v=e54b64a875";
-import { dstarKind } from "./mode_dstar.js?v=73b72f8d2a";
+import { m17Kind } from "./mode_m17.js";
+import { dstarKind } from "./mode_dstar.js";
 
 // id, the C token, the short name the radio shows, the feature that runs it, its module
 export const KINDS = [
@@ -32,7 +32,6 @@ export const KINDS = [
 ];
 
 export const SYSTEM_TYPES = [
-	{ id: 11, token: "AUTO", short: "AUTO", feature: "AUTO_DIGITAL", module: { ...amKind, id: 11, feature: "AUTO_DIGITAL" } },
 	{ id: 1, token: "DMR_TRUNK", short: "T3", feature: "DMR_TRUNK", module: t3System },
 	{ id: 3, token: "P25_TRUNK", short: "P25T", feature: "P25_TRUNK", module: p25System },
 ];

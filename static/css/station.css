@@ -260,7 +260,7 @@ body { background: var(--bg); }
 .kofi-supporters ul { display: flex; flex-wrap: wrap; gap: .4rem .6rem; margin: 0; padding: 0; list-style: none; }
 .kofi-supporters li { max-width: 100%; overflow-wrap: anywhere; padding: .2rem .65rem; border-radius: .5rem; background: #493347; color: #fff1f4; }
 
-/* CPS channel-mode tabs, including TMO and DMO in the TETRA group. */
+/* CPS channel-mode tabs. */
 .ctab-bar {
   display: flex;
   flex-wrap: wrap;

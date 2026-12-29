@@ -1,8 +1,7 @@
-import { isRt950Image } from "./rt950-format.js";
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// What layout a codeplug image or SPI flash dump holds (docs/spec/codeplug-stock-tyt.md 2): the open-firmware layout
-// (open-firmware-cps.md 7), a stock TYT-family codeplug, a stock DM-32UV one (dm32-stock-codeplug.md 3), nothing
+// What layout a codeplug image or SPI flash dump holds: the open-firmware layout (open-firmware-cps.md 7),
+// a stock DM-32UV one (dm32-stock-codeplug.md 3), nothing
 // (blank), or something else. Decided from the
 // records each layout marks as in use, so stock bytes RadioFoundry hasn't overwritten yet don't hide a RadioFoundry codeplug.
 
@@ -11,7 +10,6 @@ import {
 	CONTACT_SIZE, decodeContact, LIST_COUNTS, LISTS, LIST_SIZE, GENERAL,
 } from "./records.js";
 import { getBcdId } from "./fields.js";
-import { STOCK, stockBytes, stockEvidence, stockDmrId, RDT_MD380, RDT_UV380 } from "./stock_tyt.js";
 import { DM32_STOCK, stockEvidence as dm32Evidence } from "./stock_baofeng.js";
 
 // A Latin-1 name field: {text, ok}; ok when the text is printable and only 0x00 or 0xFF follow it
@@ -68,41 +66,23 @@ export function openfwEvidence(b) {
 		if (!has(a, LIST_SIZE)) break;
 		const count = b[LIST_COUNTS + n - 1];
 		if (count === 0 || count === 0xFF) continue;
-		if (count > LIMITS.rxListContacts + 1) bad++;
+		if (count > LIMITS.baseListContacts + 1) bad++;
 		else named(latinName(b, a, 16));
 	}
 	return { good, bad };
 }
 
 const NAMES = {
-	"tyt-uv380": "Stock TYT MD-UV380 family codeplug (DM-1701, RT84, MD-UV380, MD-UV390, RT3S, MD-2017)",
-	"tyt-md380": "Stock TYT MD-380 family codeplug (MD-380, MD-390, RT3)",
-	"tyt-uv380-rdt": "TYT MD-UV380 family CPS file (.rdt)",
 	[DM32_STOCK]: "Stock Baofeng DM-32UV codeplug",
 	unknown: "Unknown codeplug layout",
 };
 export const formatName = (f) => NAMES[f] || f;
 
-// {layout: "openfw" | "blank" | "tyt-uv380" | "tyt-md380" | "tyt-uv380-rdt" | DM32_STOCK | "unknown", good, bad}
+// {layout: "openfw" | DM32_STOCK | "unknown", good, bad}
 export function classify(bytes) {
-	if (isRt950Image(bytes)) return { layout: "openfw", good: 1, bad: 0, radio: "rt950" };
-	if (bytes.length === RDT_UV380) return { layout: "tyt-uv380-rdt", good: 0, bad: 0 };
-	const ev = bytes.length === RDT_MD380 ? { good: 0, bad: 0 } : openfwEvidence(bytes);
-	const sb = stockBytes(bytes);
-	const stock = () => {
-		for (const format of Object.keys(STOCK)) {
-			const st = stockEvidence(sb, format);
-			if (st.good && st.bad * 4 <= st.good) return { layout: format, ...st };
-		}
-		const st = dm32Evidence(bytes);
-		return st.good && st.bad * 4 <= st.good ? { layout: DM32_STOCK, ...st } : null;
-	};
-	if (ev.good && ev.bad * 4 <= ev.good) {
-		// A radio put back on its stock firmware after RadioFoundry keeps RadioFoundry's records where the stock codeplug
-		// doesn't reach, but both layouts keep their general settings in the chip's first sectors: a stock DMR ID beside
-		// none of RadioFoundry's means the stock software wrote last (spec section 2, step 1)
-		const back = !(bytes.length >= GENERAL + 12 && getBcdId(bytes, GENERAL + 8)) && stockDmrId(sb) ? stock() : null;
-		return back || { layout: "openfw", ...ev };
-	}
-	return stock() || { layout: ev.good || ev.bad ? "unknown" : "blank", ...ev };
+	const ev = openfwEvidence(bytes);
+	const st = dm32Evidence(bytes);
+	const stock = st.good && st.bad * 4 <= st.good ? { layout: DM32_STOCK, ...st } : null;
+	if (ev.good && ev.bad * 4 <= ev.good) return { layout: "openfw", ...ev };
+	return stock || { layout: ev.good || ev.bad ? "unknown" : "blank", ...ev };
 }

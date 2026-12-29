@@ -1,64 +1,60 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
 // Bringing the original firmware's channels over at the end of an install (docs/dev/web-flasher.md "Channels after
-// an install"). A radio installed from its stock firmware still holds the stock codeplug in its memory chip, in a
-// layout RadioFoundry does not read, so the radio would start without channels. The install converts it into the
-// open-firmware layout (codeplug/stock_tyt.js, the same conversion as the Codeplug Editor's), writes the sectors that
-// change through the CPS, and reads them back. On an HR_C7000 radio the stock codeplug stays in its own pages, below
-// RadioFoundry's codeplug (codeplug/stock_baofeng.js): the install converts the read its check step took and writes it
-// through the codeplug interface (writeConverted).
+// an install"). The DM-32UV keeps its stock codeplug below RadioFoundry's codeplug, in the stock codeplug area
+// (data/flash-boards.json: board calibration.area): the install converts the read its check step took
+// (codeplug/stock_baofeng.js) and writes it through the codeplug interface (writeConverted).
 
 import { CODEPLUG_SPAN } from "./backup.js?v=45dbaf244e";
 import { codeplugSectors } from "./restore.js?v=45dbaf244e";
 import { classify } from "../codeplug/detect.js?v=d2dd5fb3ba";
-import { STOCK, detectStock, importStock } from "../codeplug/stock_tyt.js?v=a41dac85a2";
 import { empty, encode, decode } from "../codeplug/model.js?v=1fd60e66a2";
 import { CodeplugImage } from "../codeplug/image.js?v=c16ffd9bbf";
 import { writeRanges, VFOS } from "../codeplug/transport.js?v=58982ec5af";
-import { DM32_STOCK, detectStock as detectPaged, importStock as importPaged } from "../codeplug/stock_baofeng.js?v=99ce1efd14";
+import { DM32_STOCK, detectStock, importStock } from "../codeplug/stock_baofeng.js?v=99ce1efd14";
 
-// The stock family a memory chip read holds, or null (a RadioFoundry codeplug, a blank one, or one not read here)
+// The stock layout a memory chip read holds, or null (a RadioFoundry codeplug, a blank one, or one not read here)
 export function stockLayoutOf(bytes) {
 	const { layout } = classify(bytes);
-	return STOCK[layout] ? layout : null;
+	return layout === DM32_STOCK ? layout : null;
 }
 
-// How much of the memory chip the conversion reads: the codeplug span RadioFoundry writes, and all of the stock tables
-export const readSpan = (layout) => Math.max(CODEPLUG_SPAN, layout ? STOCK[layout].size : 0);
+// How much of the memory chip the conversion reads: the codeplug span RadioFoundry writes
+export const readSpan = () => CODEPLUG_SPAN;
 
 // Whether the step reads the radio at all. Not after an update or a move from another open firmware (before: the
 // "current firmware" choice, explain.js nowChoice): the codeplug there is already in the open-firmware layout, and stray
 // stock bytes must never replace it. Not on a radio without a memory chip (spiSize 0). And not when this visit's backup
-// read every stock family's tables and found no stock codeplug (saved: its memory chip read), since an install
-// writes none: the read would only cost time on a radio that never had one
+// read the whole span and found no stock codeplug (saved: its memory chip read), since an install writes none: the read
+// would only cost time on a radio that never had one
 export function channelsWanted({ before, spiSize, saved }) {
 	if (before === "rfoundry" || before === "openfw" || !spiSize) return false;
-	const all = Math.max(...Object.keys(STOCK).map(readSpan));
-	return !(saved && saved.length >= all && !stockLayoutOf(saved));
+	return !(saved && saved.length >= readSpan() && !stockLayoutOf(saved));
 }
 
 // What to convert: the memory chip read from the backup this visit took, when it holds a stock codeplug, else the
 // live read. The backup's read comes first because the backup ends by claiming RadioFoundry's settings area, and on
-// some families the stock tables (zones on the 256 KB ones) lie inside it: the live read no longer has them.
+// the DM-32UV the stock tables lie inside it: the live read no longer has them.
 // {bytes, layout, from: "backup" | "radio"}; layout null when neither holds a stock codeplug
 export function stockSource(live, saved) {
 	const fromSaved = savedStock(saved);
-	if (fromSaved) return { bytes: saved.subarray(0, readSpan(fromSaved)), layout: fromSaved, from: "backup" };
+	if (fromSaved) return { bytes: saved.subarray(0, readSpan()), layout: fromSaved, from: "backup" };
 	return { bytes: live, layout: stockLayoutOf(live), from: "radio" };
 }
 
-// The stock family of a backup's memory chip read when it holds all of that family's tables, else null
+// The stock layout of a backup's memory chip read when it holds the stock codeplug, else null
 export function savedStock(saved) {
 	const layout = saved ? stockLayoutOf(saved) : null;
-	return layout && saved.length >= readSpan(layout) ? layout : null;
+	return layout && saved.length >= readSpan() ? layout : null;
 }
 
 // The converted codeplug: {image, counts, notes}. counts as the editing model holds them (importStock), notes the
 // editor's import note codes (what was cut or dropped)
 export function convertStock(bytes, layout) {
-	if (!layout || detectStock(bytes) !== layout) throw new Error("no stock codeplug this page can read");
+	if (!layout || layout !== DM32_STOCK || detectStock(bytes) !== DM32_STOCK)
+		throw new Error("no stock codeplug this page can read");
 	const m = empty();
-	const { counts, notes } = importStock(m, bytes, layout);
+	const { counts, notes } = importStock(m, bytes);
 	return { image: encode(m).bytes.slice(0, CODEPLUG_SPAN), counts, notes };
 }
 
@@ -98,13 +94,13 @@ export function checkMigration(sectors, readBack, want) {
 	return { ok: !differ.length && counted, differ, have };
 }
 
-// The stock codeplug in an HR_C7000 radio's data flash read (the install's check step reads it before the write, and
+// The stock codeplug in the DM-32UV stock codeplug area read (the install's check step reads it before the write, and
 // RadioFoundry never writes there): {image, counts, notes} as convertStock gives them, or null when it holds none this
 // page reads
 export function convertPagedStock(bytes) {
-	if (!bytes || detectPaged(bytes) !== DM32_STOCK) return null;
+	if (!bytes || detectStock(bytes) !== DM32_STOCK) return null;
 	const m = empty();
-	const { counts, notes } = importPaged(m, bytes);
+	const { counts, notes } = importStock(m, bytes);
 	return { image: encode(m), counts, notes };
 }
 

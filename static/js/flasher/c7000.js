@@ -44,7 +44,7 @@ const find = (buf, pat, from = 0) => {
 export const sigBytes = (c) => concat(le32(c.codec_sig[0]), le32(c.codec_sig[1]));
 export const profilesFor = (c, boardId) => c.profiles.filter((p) => p.board === boardId);
 
-// The size of the board's whole program flash (the DB25-D's is 2 MB), and the first progmem_size bytes of a read of it,
+// The size of the board's whole program flash, and the first progmem_size bytes of a read of it,
 // which is where the codec and the profiles' addresses lie
 export const totalSize = (c, boardId) => c.boards[boardId]?.progmem_size || c.progmem_size;
 // A whole read of the data memory: the board's SPI NOR (radios.json backup.spi_size, 0 on a board with a NAND), else
@@ -101,7 +101,7 @@ export async function locateCodec(progmem, c, boardId) {
 }
 
 // The flash offset of the first codec signature on a word boundary in buf[from, to), or -1. A stock build whose codec
-// is a compile no profile describes (the DB25-D's 020: other code bytes, another RAM address) still starts with it,
+// is a compile no profile describes (other code bytes, another RAM address) still starts with it,
 // which tells "a codec RadioFoundry has no recipe for" from "no codec at all". The signature alone never makes a codec usable.
 export function codecSignature(buf, c, from = 0, to = buf.length) {
 	const sig = sigBytes(c);
@@ -130,8 +130,8 @@ const supported = (c, boardId) => {
 	return names.length ? ` (supported: ${names.join(", ")})` : "";
 };
 
-// The codec out of a Baofeng stock firmware file ("BFUV32-V2", file offset = address - 0x0300C000 + 0x100; the DB25-D's
-// are plain), or out of a program flash backup (1 or 2 MB). A file is known by its SHA-256 or, failing that, by the
+// The codec out of a Baofeng stock firmware file ("BFUV32-V2", file offset = address - 0x0300C000 + 0x100), or out of a
+// program flash backup (1 or 2 MB). A file is known by its SHA-256 or, failing that, by the
 // codec's hashes wherever it holds it. Returns the same shape as locateCodec, or throws with what the file is.
 export async function codecFromFile(data, c, boardId) {
 	if (data.length === c.progmem_size || data.length === totalSize(c, boardId)) {
@@ -188,7 +188,7 @@ export function slotBytes(c, boardId, got) {
 	if (!fitsRun(lay, code.length)) throw new CodecError("the codec is bigger than the board's codec window");
 	if ((lay.run[0] - p.run) % 4) throw new CodecError("the codec window would change the code's word alignment");
 	checkWords(code, m);
-	// DM-36 .026 stock tables extend past firmware SRAM. Move their mapped pointers into the reserved window.
+	// A stock profile can place its tables past firmware SRAM. Move their mapped pointers into the reserved window.
 	if (tabRam !== p.tables_ram) code = moveTables(new Uint8Array(code), m, { [p.tables_ram]: tabRam });
 	const rels = m.self_refs.map((r) => r.off).sort((a, b) => a - b);
 	const relOff = tabOff + align4(tables.length);
@@ -304,7 +304,7 @@ export function target(c, boardId, image, slot = null) {
 
 // The program memory of a radio on its original firmware, from that firmware's file (one the page identified for this
 // radio: vendorfile.js kind "codec"), as restoreTarget takes it: the application after the file's header (a
-// "BFUV32-V2" file's 256 bytes; the DB25-D's are plain) at the application start, everything else erased. The codec
+// "BFUV32-V2" file's 256 bytes) at the application start, everything else erased. The codec
 // slot goes with it, which the original firmware never reads. A program memory backup is taken as it is. So a radio
 // goes back to its original firmware from its vendor file, without a backup from before the first installation.
 // header: the matched profile's stock_header, where it has its own

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 lyra XE1POC
 // BLE UART transparent adapters for the codeplug editor: DX32-PM1AT (FFE0/FFE1/FFE2, also renamed to a
-// BH7JAG-DM32... name) and BF_Writer (FF00/FF02/FF01). The stream has the same interface as BluetoothStream and
-// SerialStream, and adds the BLE-specific area 9 version read with DebugLink/cache feature fallback.
+// BH7JAG-DM32... name) and BF_Writer (FF00/FF02/FF01). The stream has the same interface as SerialStream
+// and adds the BLE-specific area 9 version read with DebugLink/cache feature fallback.
 //
 import { parseRadioInfo, flashBytes } from "../flasher/link.js";
 
-// Both adapters are transparent bridges, not DM36's framed ET25 host service. Their GATT writes carry the radio's
-// UART bytes and notifications return the radio's replies. The radio stalls an X 2 frame on a mid-frame gap, so the
+// Both adapters are transparent bridges. Their GATT writes carry the radio's UART bytes and notifications
+// return the radio's replies. The radio stalls an X 2 frame on a mid-frame gap, so the
 // link sends one whole X 2 frame per <= 240-byte GATT write (bleX2Max 232 + 8 header bytes).
 
 const MAX_BUFFER = 65536;
@@ -59,7 +59,7 @@ export const BLE_ADAPTERS = Object.freeze([
 
 // Known DM32 builds, used only when neither DebugLink VERSION nor a cached cable session reports features.
 const FEATURES_DM32 = [
-	"P25", "P25_TRUNK", "P25_DES", "P25_ADP", "NXDN", "DPMR", "NXDN_SCRAMBLER",
+	"P25", "P25_TRUNK", "P25_DES", "P25_ADP", "NXDN", "NXDN_SCRAMBLER",
 	"YSF", "M17", "DSTAR", "FM", "SUBTONE", "DMR", "DMR_PRIVACY", "DMR_TALKER_ALIAS",
 	"DMR_GPS", "GPS", "SATELLITE_TLE", "APRS", "APRS_AFSK", "APRS_DMR", "APRS_RX", "APRS_IGATE",
 	"DMR_DATA_CORE", "DMR_SMS", "DMR_ARS", "DMR_LRRP", "DMR_SIGNALING", "DMR_ROAMING",

@@ -39,12 +39,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check Phase 2 release synchronization
+      - name: Check DM32 release synchronization
         run: |
           python3 -m unittest discover -s tests -p test_phase2_sync.py
           python3 -m unittest discover -s tests -p test_sync_cps_radios.py
           python3 -m unittest discover -s tests -p test_dm32_languages.py
-          python3 -m unittest discover -s tests -p test_rt950_overlay.py
+          python3 -m unittest discover -s tests -p test_editor_overlay.py
           python3 -m unittest discover -s tests -p test_serve_flasher_tle.py
           python3 -m unittest discover -s tests -p test_offline_bundle.py
           python3 -m unittest discover -s tests -p test_pwa_precache.py
@@ -52,33 +52,8 @@ jobs:
           python3 -m unittest discover -s tests -p test_readme_version.py
           python3 -m unittest discover -s tests -p test_site_metadata.py
           python3 generator/test_p25_data.py
-      - name: Sync and verify experimental releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3; do
-            git fetch --no-tags origin main
-            git reset --hard FETCH_HEAD
-            python3 tools/sync_experimental.py
-            if ! git diff --quiet -- data/releases.json; then
-              env -u GH_TOKEN bash tools/languages/sync_experimental.sh
-            fi
-            python3 generator/p25_data.py .
-            node --test generator/firmware-languages.test.mjs
-            node --test generator/auto-release-catalog.test.mjs generator/multiboard-auto.test.mjs generator/rt1000-auto.test.mjs generator/dm36-release.test.mjs generator/uv390-flasher.test.mjs generator/dm1701-flasher.test.mjs generator/md9600-flasher.test.mjs generator/bluetooth-cps.test.mjs generator/stock-dcs-bcd.test.mjs tests/*.test.mjs
-            git add -A data/firmware-languages.json firmware/languages/dm36 firmware/languages/mduv390-5w firmware/languages/mduv390-10w
-            git add -A data/releases.json data/features.json data/radios.json firmware/dm36 firmware/uv390
-            if git diff --cached --quiet; then
-              exit 0
-            fi
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m 'Sync verified experimental firmware releases'
-            if git -c credential.helper="!gh auth git-credential" push origin HEAD:main; then
-              exit 0
-            fi
-          done
-          exit 1
+      - name: Check site scripts
+        run: node --test tests/*.test.mjs generator/*.test.mjs
       - name: Stage the Pages artifact
         id: site
         env:
@@ -95,7 +70,6 @@ jobs:
           fi
           mkdir "$RUNNER_TEMP/site"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/site"
-          test -s "$RUNNER_TEMP/site/satellite/index.html"
           test -s "$RUNNER_TEMP/site/en/satellite/index.html"
           test -s "$RUNNER_TEMP/site/static/js/tletool.js"
           if curl -fsSL --max-time 30 https://www.amsat.org/tle/daily-bulletin.txt -o "$RUNNER_TEMP/amsat-tle.txt" && grep -q "^1 " "$RUNNER_TEMP/amsat-tle.txt" && grep -q "^2 " "$RUNNER_TEMP/amsat-tle.txt"; then
@@ -105,17 +79,6 @@ jobs:
           echo "english=$(sha256sum firmware/languages/dm32/full/en/dm32-full-en.bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "editor=$(python3 -c 'import json; print(json.load(open("data/cps-release.json"))["editor_digest"].split(":")[1])')" >> "$GITHUB_OUTPUT"
           echo "deploy=true" >> "$GITHUB_OUTPUT"
-      - name: Prepare RT-950 Pro web firmware
-        if: steps.site.outputs.deploy == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          site="$RUNNER_TEMP/site"
-          python3 tools/stage_rt950.py "$site"
-          unset GH_TOKEN
-          python3 -B -m unittest discover -s "$site/tests" -p test_rt950_rosa.py
-          python3 "$site/tools/make_pwa.py" --worker-only
       - uses: actions/upload-pages-artifact@v3
         if: steps.site.outputs.deploy == 'true'
         with:
@@ -139,7 +102,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
-          for path in satellite/index.html en/satellite/index.html; do
+          for path in en/satellite/index.html; do
             ready=false
             for attempt in {1..12}; do
               if curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "$BASE/$path?check=${GITHUB_SHA}-${attempt}" -o "$RUNNER_TEMP/satellite-check.html" &&
@@ -165,7 +128,7 @@ jobs:
           for attempt in {1..12}; do
             check="?check=${GITHUB_RUN_ID}-$attempt"
             pages=true
-            for page in codeplug/index.html en/codeplug/index.html; do
+            for page in en/codeplug/index.html; do
               if ! curl -fsSL --max-time 20 "$base/$page$check" -o editor.html ||
                 ! grep -q "static/cps/${EDITOR_SHA}/js/editor/app.js" editor.html; then
                 pages=false
@@ -177,7 +140,7 @@ jobs:
               curl -fsSL --max-time 60 "$base/downloads/dm32-codeplug-editor-offline.zip$check" -o offline.zip &&
               grep -q 'class BleStream' ble.html &&
               grep -q 'editor.connection.ble' ble.html &&
-              python3 -c 'import zipfile; z=zipfile.ZipFile("offline.zip"); names=set(z.namelist()); assert {"codeplug-editor-es.html", "codeplug-editor-en.html", "LEEME-README.txt"} <= names; en=z.read("codeplug-editor-en.html"); es=z.read("codeplug-editor-es.html"); assert open("ble.html","rb").read()==en; assert b"class BleStream" in en and b"editor.connection.ble" in en; assert b"class BleStream" in es and b"editor.dm32.options" in es'; then
+              python3 -c 'import zipfile; z=zipfile.ZipFile("offline.zip"); names=set(z.namelist()); assert {"codeplug-editor-en.html", "LEEME-README.txt"} <= names; en=z.read("codeplug-editor-en.html"); assert open("ble.html","rb").read()==en; assert b"class BleStream" in en and b"editor.connection.ble" in en and b"editor.dm32.options" in en'; then
               exit 0
             fi
             sleep 5

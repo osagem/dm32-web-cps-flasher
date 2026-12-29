@@ -1,13 +1,9 @@
-Refresh the web flasher catalog from the published firmware releases.
-
-MD-UV390 5 W and MD-UV390 Plus 10 W: uv390-91b08453 (continuous P25 receive audio).
+Refresh the web flasher catalog from the published DM-32UV firmware releases.
 
 Refresh the DM32 catalog after checking backup recovery and RAM loader entry on the assembled site.
 
 Refresh DM-32UV Full e0cece6c with Satellite TLE and validate the web presets on the assembled site.
 
-Sync DM-32UV d558a621 with the NXDN scrambler fix and run extended radio checks on the assembled flasher.
+Sync DM-32UV d558a621 with the NXDN scrambler fix and run the flasher checks on the assembled site.
 
-Refresh the latest complete DM32 release after testing IC-705 and TETRA in the assembled flasher.
-
-Sync DM-32UV db37f35e with large Bubble menus and run RT-950 checks on the assembled site.
+Sync DM-32UV db37f35e with large Bubble menus on the assembled site.

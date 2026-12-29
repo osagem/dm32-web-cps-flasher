@@ -7,13 +7,14 @@
 // their references cleared. A file may hold only some columns: the others keep their values. Problems come back as
 // {row, column, code, params}, and the page words them.
 
-import { parseFreq, parseTone, mhz } from "./fields.js?v=c16ffd9bbf";
-import { LIMITS, POWER_NAMES, CALL_TYPES, validDtmf, FM_SQUELCH_OPEN } from "./records.js?v=4a6f63fa1c";
-import { newChannel, newContact, remove, assignNumbers, applyLowFm, listenBand } from "./model.js?v=1fd60e66a2";
-import { setKind } from "./channelmodes.js?v=dfce712279";
+import { parseFreq, parseTone, mhz } from "./fields.js";
+import { LIMITS, POWER_NAMES, CALL_TYPES, DMR_PRIV, validDtmf, FM_SQUELCH_OPEN } from "./records.js";
+import { newChannel, newContact, remove, assignNumbers, applyLowFm, listenBand } from "./model.js";
+import { setKind } from "./channelmodes.js";
 import { dstarCallValid } from "./mode_dstar.js";
-import { KINDS, kindName } from "./modes.js?v=d0af9dc2fd";
-import { callOk } from "./mode_m17.js?v=e54b64a875";
+import { validYsfRoom } from "./mode_ysf.js";
+import { KINDS, kindName } from "./modes.js";
+import { destinationOk } from "./mode_m17.js";
 import { SCRAMBLER_KIND } from "./mode_nxdn.js";
 
 // --- RFC 4180 ---
@@ -95,6 +96,25 @@ const asBool = (s) => {
 	throw new Bad("bad_bool");
 };
 const yesNo = (v) => (v ? "Yes" : "No");
+// An FM channel's signaling ID (open-firmware-cps.md 7.3.3.2): its type, when it is sent, and the MDC-1200 unit ID in hex
+const hasAni = (r) => r.mode === "fm" && !r.kind && !!r.aniType;
+const ANI_TYPE_WORDS = { none: 0, off: 0, "mdc-1200": 1, mdc1200: 1, mdc: 1 };
+const ANI_SEND_WORDS = { off: 0, none: 0, start: 1, pre: 1, end: 2, post: 2, both: 3 };
+const ANI_SEND_TEXT = ["Off", "Start", "End", "Both"];
+const asWordOf = (words) => (s) => {
+	if (s.trim() === "") return 0;	// a channel without the ID: its cells are blank
+	const n = words[s.trim().toLowerCase()];
+	if (n === undefined) throw new Bad("bad_value", { value: s.trim(), allowed: Object.keys(words).join(", ") });
+	return n;
+};
+const asMdcId = (s) => {
+	s = s.trim();
+	if (s === "") return 0;
+	if (!/^(0x)?[0-9a-f]+$/i.test(s)) throw new Bad("bad_value", { value: s, allowed: "0001-FFFF" });
+	const n = parseInt(s.replace(/^0x/i, ""), 16);
+	if (n > 0xFFFF) throw new Bad("range", { min: 0, max: "FFFF" });
+	return n;
+};
 
 const asInt = (lo, hi, blank) => (s) => {
 	s = s.trim();
@@ -154,6 +174,7 @@ const asWord = (words, dflt, lo, hi, extra = {}) => (s) => {
 };
 
 const POWER = { ...POWER_NAMES };
+const CRC_REJECTS = ["Off", "On", "Unchecked"];
 const powerText = (n) => POWER_NAMES[n] || String(n);
 const MODES = { fm: "FM", dmr: "DMR", nxdn: "NXDN", ysf: "YSF" };
 // A word a file may use for the mode, and the channel kind it means (0: a plain FM or DMR channel). Besides the
@@ -509,9 +530,14 @@ export const TABLES = {
 			ranCol("TX RAN", "txRan", ["Transmit RAN"]),
 			m17Col("M17 CAN", "can", asInt(0, 15)),
 			m17Col("M17 Destination", "dest", (s) => {
-				if (!callOk(s)) throw new Bad("bad_value", { value: s, allowed: "A–Z, 0–9, / . - (1–9)" });
+				if (!destinationOk(s)) throw new Bad("bad_value", { value: s, allowed: "A–Z, 0–9, / . - (1–9), optional leading #" });
 				return s.toUpperCase();
 			}),
+			{ header: "CRC Rejects", key: "crcRejects", aliases: [],
+				get: (r) => r.mode === "dmr" && !r.kind ? CRC_REJECTS[r.crcRejects ?? 0] : "",
+				set: (r, s) => {
+					if (s.trim()) r.crcRejects = asWord(CRC_REJECTS, 0, 0, 2)(s);
+				} },
 			{ header: "Accept Invalid CRC", key: "acceptBadCrc", aliases: [],
 				get: (r) => r.kind === 1 ? yesNo(r.acceptBadCrc) : "",
 				set: (r, s) => {
@@ -523,6 +549,10 @@ export const TABLES = {
 			ysfDevCol(),
 			ysfDgidCol("RX DG-ID", "rxDgid", ["Receive DG-ID"]),
 			ysfDgidCol("TX DG-ID", "txDgid", ["Transmit DG-ID"]),
+			ysfCol("YSF Room ID", "room", ["WIRES-X Room", "WIRES-X Room ID", "YSF Room"], (p) => p.room ?? "", (r, s) => {
+				if (s && !validYsfRoom(s)) throw new Bad("bad_value", { value: s, allowed: "a five-digit WIRES-X room ID" });
+				r.params = { ...r.params, room: s };
+			}),
 			ysfDestCol(),
 			dstarCol("D-STAR URCALL", "ur", ["URCALL"]),
 			dstarCol("D-STAR RPT1", "rpt1", ["RPT1"]),
@@ -535,7 +565,7 @@ export const TABLES = {
 				get: (r) => yesNo(r.kind === SCRAMBLER_KIND || ([1, P25_KIND, P25_TRUNK_KIND, YSF_KIND, M17_KIND, DSTAR_KIND].includes(r.kind) ? !r.tagTx : r.rxOnly)),
 				set: (r, s) => {
 					if ([1, P25_KIND, P25_TRUNK_KIND, YSF_KIND, M17_KIND, SCRAMBLER_KIND, DSTAR_KIND].includes(r.kind) && !s.trim()) return;
-					const rxOnly = asBool(s);
+					const rxOnly = [10, 12, 13].includes(r.kind) || asBool(s);
 					if ([1, P25_KIND, P25_TRUNK_KIND, YSF_KIND, M17_KIND, SCRAMBLER_KIND, DSTAR_KIND].includes(r.kind)) r.tagTx = !rxOnly;
 					else r.rxOnly = rxOnly;
 				} },
@@ -569,6 +599,10 @@ export const TABLES = {
 			c("SFR", "sfr", asBool, (r) => yesNo(r.sfr)),
 			c("SFR A", "sfrA", asInt(0, 255, 0)),
 			c("SFR B", "sfrB", asInt(0, 255, 0)),
+			c("ID Type", "aniType", asWordOf(ANI_TYPE_WORDS), (r) => (hasAni(r) ? "MDC-1200" : ""), ["Signaling", "PTT ID Type"]),
+			c("Send ID", "aniSend", asWordOf(ANI_SEND_WORDS), (r) => (hasAni(r) ? ANI_SEND_TEXT[r.aniSend & 3] : ""), ["PTT ID"]),
+			c("MDC ID", "aniId", asMdcId, (r) => (hasAni(r) ? r.aniId.toString(16).toUpperCase().padStart(4, "0") : ""), ["MDC-1200 ID", "MDC1200 ID"]),
+			c("Decode ID", "aniDecode", asBool, (r) => (hasAni(r) ? yesNo(r.aniDecode) : ""), ["Decode IDs", "MDC Decode"]),
 		],
 		create: () => newChannel(),
 		required: ["name", "rxHz"],
@@ -617,6 +651,63 @@ export function exportTable(m, table) {
 // --- Import ---
 
 const norm = (s) => String(s).toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9#]/g, "");
+
+const PRIVACY_HEADERS = ["Number", "Name", "Encryption Enabled", "Encryption Algorithm", "Key ID"];
+const PRIVACY_ALGORITHMS = new Map([
+	["Default", DMR_PRIV.default], ["Off", DMR_PRIV.off], ["BP", DMR_PRIV.basic],
+	["ARC4", DMR_PRIV.enhanced], ["AES-128", DMR_PRIV.aes128], ["AES-256", DMR_PRIV.aes],
+]);
+const privacyName = new Map(Array.from(PRIVACY_ALGORITHMS, ([name, value]) => [value, name]));
+const supportsDmrPrivacy = (r) => r.mode === "dmr" && !r.kind;
+
+export function exportDmrPrivacy(m) {
+	return stringify([PRIVACY_HEADERS, ...m.channels.filter(supportsDmrPrivacy).map((r) => {
+		const kind = r.dmrPrivacy ?? (r.dmrAesKid ? DMR_PRIV.aes : DMR_PRIV.default);
+		const enabled = kind !== DMR_PRIV.default && kind !== DMR_PRIV.off;
+		return [r.number, r.name, kind === DMR_PRIV.default ? "" : yesNo(enabled), privacyName.get(kind),
+			enabled ? (r.dmrPrivacyKey ?? r.dmrAesKid ?? 0) : ""];
+	})]);
+}
+
+function importDmrPrivacy(m, text) {
+	const [head, ...rows] = parse(text);
+	const columns = head.map(norm);
+	const known = PRIVACY_HEADERS.map(norm);
+	const unknown = head.filter((h) => norm(h) && !known.includes(norm(h)));
+	const problems = [];
+	const updated = new Set();
+	for (const [i, row] of rows.entries()) {
+		if (row.every((v) => !v.trim())) continue;
+		const [number, name, enabled, algorithm, keyId] = known.map((h) => (row[columns.indexOf(h)] ?? "").trim());
+		let column = number ? "Number" : "Name";
+		try {
+			const id = number ? asInt(1, LIMITS.channels)(number) : null;
+			const matches = m.channels.filter((r) => supportsDmrPrivacy(r) && (id === null || id === r.number) && (!name || r.name === name));
+			if ((!number && !name) || matches.length === 0) throw new Bad("unknown_ref", { name: name || number });
+			if (matches.length > 1) throw new Bad("ambiguous_ref", { name });
+			const [target] = matches;
+			if (updated.has(target)) throw new Bad("privacy_duplicate");
+			column = "Encryption Algorithm";
+			const entry = [...PRIVACY_ALGORITHMS].find(([key]) => norm(key) === norm(algorithm));
+			if (!entry) throw new Bad("bad_value", { value: algorithm, allowed: [...PRIVACY_ALGORITHMS.keys()].join(", ") });
+			const kind = entry[1];
+			const active = kind !== DMR_PRIV.default && kind !== DMR_PRIV.off;
+			column = "Encryption Enabled";
+			if (enabled && asBool(enabled) !== active) throw new Bad("privacy_state");
+			column = "Key ID";
+			if (active && !keyId) throw new Bad("privacy_key_required");
+			const key = asInt(0, active ? 255 : 0, 0)(keyId);
+			target.dmrPrivacy = kind;
+			target.dmrPrivacyKey = key;
+			delete target.dmrAesKid;
+			updated.add(target);
+		} catch (error) {
+			if (!(error instanceof Bad)) throw error;
+			problems.push({ row: i + 2, column, code: error.code, params: error.params, skipped: true });
+		}
+	}
+	return { table: "channels", added: 0, updated: updated.size, removed: 0, problems, unknown };
+}
 
 // The columns a header row names: [{column, index}], plus the headers not recognized
 function mapHeader(spec, head) {
@@ -836,6 +927,9 @@ export function detect(text) {
 	const rows = parse(text);
 	if (chirpHeader(chirpRows(rows)[0] || [])) return "channels";
 	const head = rows[0] || [];
+	const columns = head.map(norm);
+	if (columns.includes(norm("Encryption Algorithm")) && ["number", "name"].some((k) => columns.includes(k)))
+		return "channelPrivacy";
 	let best = null, score = 0;
 	for (const [table, spec] of Object.entries(TABLES)) {
 		const { found } = mapHeader(spec, head);
@@ -853,6 +947,7 @@ export function detect(text) {
 // or throws Bad("not_a_table") when no table's columns match.
 export function importTable(m, text, table = detect(text)) {
 	if (!table) throw new Bad("not_a_table");
+	if (table === "channelPrivacy") return importDmrPrivacy(m, text);
 	const spec = TABLES[table];
 	const rows = parse(text);
 	if (table === "channels") {
@@ -926,7 +1021,7 @@ export function importTable(m, text, table = detect(text)) {
 export function importAll(m, files) {
 	const results = [], skipped = [];
 	const tagged = files.map((f) => ({ ...f, table: detect(f.text) }));
-	for (const table of ORDER) for (const f of tagged.filter((x) => x.table === table)) results.push({ name: f.name, ...importTable(m, f.text, table) });
+	for (const table of [...ORDER, "channelPrivacy"]) for (const f of tagged.filter((x) => x.table === table)) results.push({ name: f.name, ...importTable(m, f.text, table) });
 	for (const f of tagged) if (!f.table) skipped.push(f.name);
 	return { results, skipped };
 }

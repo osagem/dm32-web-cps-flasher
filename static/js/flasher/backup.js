@@ -8,7 +8,7 @@
 //   internal-flash.bin       the MCU flash from the application base (the bootloader is never read or written)
 //   spi-flash.bin            the external SPI flash: codeplug, calibration, the stock firmware's resources. As big as
 //                            the radio's chip, which can be smaller than the board's usual one (radios.json backup.spi_size)
-//   security-registers.bin   the SPI flash's security registers (the factory calibration on the DM-1701); not in a
+//   security-registers.bin   the SPI flash's security registers (the factory calibration); not in a
 //                            backup taken over another open firmware's CPS (openfw.js), which never asks area 10
 //   radio-info.bin           the CPS radio info block (open-firmware-cps.md 4)
 //   stock-firmware.bin       the user's stock firmware file, when they gave one (puts stock firmware back)
@@ -153,9 +153,9 @@ export function describeFirmware(f) {
 }
 
 // The name people see in their downloads or on the desktop: the model and the local date, letters and digits only,
-// always .zip (DM1801Pro_Backup_2026-10-16.zip). A backup taken before the install from the original firmware or the
+// always .zip (DM32UV_Backup_2026-10-16.zip). A backup taken before the install from the original firmware or the
 // bootloader (origbackup.js) says so and names the radio by the end of its chip UID, one file per radio
-// (MD9600_Original_1a2b3c4d_2026-11-02.zip)
+// (DM32UV_Original_1a2b3c4d_2026-11-02.zip)
 export function bundleName(meta, when = new Date()) {
 	const p = (n) => String(n).padStart(2, "0");
 	const model = String(meta.radio.model || meta.radio.board).replace(/[^A-Za-z0-9]/g, "") || "Radio";

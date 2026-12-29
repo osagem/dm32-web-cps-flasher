@@ -271,7 +271,7 @@ export class FakeC7000 {
 	// firmware: "stock" | "rfoundry" (with stub entry) | "rfoundry-nostub"; speed: how many times faster than a real cable
 	// nand: the data bus holds an SPI NAND (a sparse 256 MB chip with a few used areas) instead of the data flash, and
 	// nand.calibration ({progmem, nand, magic}, the board profile's) where its two calibration copies go
-	constructor({ progmem, dataSize = 0x1000000, board = "DM-1801 Pro", codecId = "dm1801pro-049", stubEntry = true, speed = 1,
+	constructor({ progmem, dataSize = 0x1000000, board = "Baofeng DM-32UV", codecId = "dm32-049", stubEntry = true, speed = 1,
 		romWindow = 400, bootTime = 1500, faults = {}, stubSpan = [0x17000, 0x18000], usmart = null, loaderId = null, nand = null,
 		stubWrite = true, variant = "DBB", romEntry = null } = {}) {
 		// a radio the boot ROM starts directly: it runs what the flag at flash 0 names (RadioFoundry's entry: the
@@ -285,14 +285,14 @@ export class FakeC7000 {
 		this.loaderId = loaderId;		// the Baofeng updater's ID ("BFUV32-V2"), or null: no such loader
 		this.ram = new Map();			// the console's view of RAM: words written since power-on
 		this.frames = [];			// every console frame received, as text
-		this.stubSpan = stubSpan;		// the RAM span RadioFoundry offers in STUB INFO (the DB25-D's DMR builds: 0x1D000, 0x12000)
+		this.stubSpan = stubSpan;		// the RAM span RadioFoundry offers in STUB INFO
 		this.stubCfg = { board: 0, flags: 0 };	// what the universal stub was configured with (CONFIG, op 0x0D)
 		this.configs = [];
 		this.progmem = progmem;
 		this.q128 = new Uint8Array(dataSize).fill(0xFF);
 		this.q128.set(randomBytes(rng(5), 0x40000), 0x1000);
 		// the stock codeplug's pages carry their logical ID in the last byte; the calibration is ID 2, at 0x7C000 as on
-		// the DM-1801 Pro examined (hardware-dm1801pro.md 6.4)
+		// the DM-32UV examined (hardware-dm32.md)
 		for (let p = 0x1000; p < 0x41000; p += 0x1000) this.q128[p + 0xFFF] = 0x10 + (p >> 12);
 		this.q128.set(randomBytes(rng(6), 0xFFF), 0x7C000);
 		this.q128[0x7CFFF] = 2;

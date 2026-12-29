@@ -1,19 +1,13 @@
 {
   "version": "2026.12.28-db37f35e",
   "digest": "sha256:3fc4d194bc6aa9582cb1c167e1b988b7a45f1f58a8acdcfde96f7b23b625a2aa",
-  "editor_digest": "sha256:787a6ad9fd67cd60a0cb87df90e74406fd4468b0993f96b7f326ca37f7f417a9",
+  "editor_digest": "sha256:fb9145d118265e87e3385702ec77928ecfd050b75fa3252b5d08f8000c1394a7",
   "overlays": [
-    "dm36-bluetooth",
     "auto-digital",
-    "serial-cable-filters",
     "p25-key-id-format",
-    "rt950-native-cps-v1",
-    "rt10-talkaround",
     "rfkv-channel-continuation",
     "flash-sums-retry",
     "nxdn-scrambler",
-    "tetra-channels",
-    "keep-radio-quick-keys",
     "startup-tone",
     "radio-options",
     "ble-adapter"

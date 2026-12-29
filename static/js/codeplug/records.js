@@ -5,15 +5,15 @@
 // field covers survive an edit. Addresses are image addresses (image.js). References between records (a channel's
 // contact, a zone's channels) are 1-based numbers here; model.js turns them into objects.
 
-import { EE, FL } from "./image.js?v=c16ffd9bbf";
+import { EE, FL } from "./image.js";
 import {
 	getFreq, putFreq, getBcdId, putBcdId, getTone, putTone, getName, putName, getCoord, coordBytes, u16, put16,
-} from "./fields.js?v=c16ffd9bbf";
+} from "./fields.js";
 import { decodeArea, getKey, getValue, getRecord, KEYS, RECORD_KEYS } from "./kv.js";
-import { BOOT_IMAGE_KEY, bootImageValid, decodeBootColor } from "./bootimage.js?v=e2482525d8";
+import { BOOT_IMAGE_KEY, bootImageValid, decodeBootColor } from "./bootimage.js";
 
 export const LIMITS = {
-	channels: 1024, zones: 68, zoneChannels: 80, contacts: 1024, rxLists: 76, rxListContacts: 32,
+	channels: 1024, zones: 68, zoneChannels: 80, contacts: 1024, rxLists: 76, rxListContacts: 64, baseListContacts: 32,
 	dtmfContacts: 63, aprs: 8, name: 16, radioName: 8, bootText: 16, aprsName: 8, aprsComment: 23, dtmfCode: 16,
 };
 
@@ -62,12 +62,24 @@ export function blankChannel() {
 	return r;
 }
 
+// An FM channel's signaling ID (open-firmware-cps.md 7.3.3.2), in the per-channel DMR ID bytes: byte 0x27 has bit 7
+// set (a kind's unit ID can too: channelmodes.js gives it back), whether received IDs are decoded in bit 6, when the
+// ID is sent in bits 5-4, the type in bits 3-0
+export const ANI_NONE = 0, ANI_MDC1200 = 1;
+export const ANI_SEND_OFF = 0, ANI_SEND_START = 1, ANI_SEND_END = 2, ANI_SEND_BOTH = 3;
+const ANI_TYPES = 2;
+// The byte 0x27 as the signaling ID of a channel (and its first two bytes with the ID, back to the number they were)
+export const aniByte = (c) => 0x80 | (c.aniDecode ? 0x40 : 0) | ((c.aniSend & 0x03) << 4) | (c.aniType & 0x0F);
+
 // A record, or null if its frequencies don't decode (an erased or broken record)
 export function decodeChannel(r, memory = false) {
 	const rxHz = getFreq(r, 0x10), txHz = getFreq(r, 0x14);
 	if (rxHz === null || txHz === null) return null;
 	const l1 = r[0x26], f1 = r[0x30], f4 = r[0x33];
 	const hasLoc = (l1 & 0x08) !== 0;
+	// FM: the ID bytes may hold the signaling ID; a type this version doesn't know reads as none, the bytes unchanged
+	const ani = r[0x18] !== 1 && (l1 & 0x80) && (r[0x27] & 0x80) && (r[0x27] & 0x0F) !== ANI_NONE && (r[0x27] & 0x0F) < ANI_TYPES ? r[0x27] : 0;
+	const aniType = ani & 0x0F;
 	return {
 		name: getName(r, 0, 16),
 		rxHz, txHz,
@@ -89,7 +101,11 @@ export function decodeChannel(r, memory = false) {
 		aprs: r[0x2D],
 		...(memory && r[0x18] === 1 && dmrPrivacy(r) ?
 			{ dmrPrivacy: dmrPrivacy(r), dmrPrivacyKey: r[0x36] } : {}),
-		dmrId: l1 & 0x80 ? (r[0x27] << 16) | (r[0x28] << 8) | r[0x29] : 0,
+		dmrId: (l1 & 0x80) && !ani ? (r[0x27] << 16) | (r[0x28] << 8) | r[0x29] : 0,
+		aniType,
+		aniSend: aniType ? (ani >> 4) & 0x03 : ANI_SEND_OFF,
+		aniDecode: aniType ? (ani & 0x40) !== 0 : false,
+		aniId: aniType ? (r[0x28] << 8) | r[0x29] : 0,
 		noBeep: (l1 & 0x40) !== 0,
 		noEco: (l1 & 0x20) !== 0,
 		dmo: (l1 & 0x04) !== 0,
@@ -102,6 +118,7 @@ export function decodeChannel(r, memory = false) {
 		sfr: (l1 & 0x02) !== 0,
 		sfrA: r[0x25],
 		sfrB: r[0x2A] & ~0x40,
+		...(memory && r[0x18] === 1 ? { crcRejects: [0, 1, 2, 0][(r[0x32] >> 3) & 3] } : {}),
 		acceptBadCrc: (r[0x2A] & 0x30) === 0x20,
 		toneBurst: r[0x2A] !== 0xFF && (r[0x2A] & 0x40) !== 0,	// FM: SFR byte B bit 6, read without the SFR flag (7.3.3); 0xFF = not set
 	};
@@ -115,6 +132,13 @@ export function encodeChannel(c, r, memory = false) {
 	putFreq(r, 0x14, c.txHz);
 	r[0x18] = c.mode === "dmr" ? 1 : 0;
 	// Named DMR memory extension used by the DM32 firmware; the VFO uses these bytes for offset/step.
+	if (memory && !c.kind && c.mode === "dmr" && c.crcRejects !== undefined) {
+		const stored = (r[0x32] >> 3) & 3;
+		if ((stored === 3 ? 0 : stored) !== c.crcRejects)
+			r[0x32] = (r[0x32] & ~0x18) | ((c.crcRejects & 3) << 3);
+	} else if (memory && (c.kind || c.mode !== "dmr") && (r[0x32] & 0x18) !== 0x18) {
+		r[0x32] &= ~0x18;
+	}
 	const priv = c.dmrPrivacy ?? (c.dmrAesKid ? DMR_PRIV.aes : DMR_PRIV.default);
 	const aes128 = memory && !c.kind && c.mode === "dmr" && priv === DMR_PRIV.aes128;
 	if (memory && !c.kind && c.mode === "dmr" && priv > DMR_PRIV.default && priv <= DMR_PRIV.aes128) {
@@ -145,6 +169,12 @@ export function encodeChannel(c, r, memory = false) {
 		r[0x27] = 0x00;
 		r[0x28] = 0x16;
 		r[0x29] = 0x00;
+	}
+	if (c.mode === "fm" && !c.kind && c.aniType) {
+		r[0x26] |= 0x80;
+		r[0x27] = aniByte(c);
+		r[0x28] = (c.aniId >> 8) & 0xFF;
+		r[0x29] = c.aniId & 0xFF;
 	}
 	r[0x30] = (r[0x30] & ~0x0F) | (c.aliasTs1 & 3) | ((c.aliasTs2 & 3) << 2);
 	// Location bytes only when they change, so a record whose location bytes hold something else keeps them
@@ -349,44 +379,6 @@ export function encodeAprs(a, r) {
 
 // The settings area's keys (kv.js KEYS; arsServer, ipGateway: DMR IDs, 0 = off; the Settings > Sound tones: true on,
 // false off) are fields too: null when the key is absent (the radio keeps its own setting)
-const QUICK_KEYS = EE + 0x7524;
-const QUICK_KEYS_V1 = 0x4B01;
-const QUICK_KEYS_V2 = 0x4B02;
-const KEYFN_TALKAROUND = 25;
-const RT10_KEYS = 4;
-
-function rt10QuickKeys(b) {
-	return new DataView(b.buffer, b.byteOffset + QUICK_KEYS, 20);
-}
-
-function rt10TalkaroundKeys(b) {
-	const slots = rt10QuickKeys(b);
-	const layout = slots.getUint16(0, true);
-	return Array.from({ length: RT10_KEYS }, (_, index) => {
-		if (layout === QUICK_KEYS_V2) return slots.getUint8(2 + index) === KEYFN_TALKAROUND;
-		if (layout === QUICK_KEYS_V1) return slots.getUint16(2 + 2 * index, true) === KEYFN_TALKAROUND;
-		return false;
-	});
-}
-
-function encodeRt10TalkaroundKeys(b, previous, next) {
-	if (!Array.isArray(next) || next.length !== RT10_KEYS ||
-	    !next.every((value) => typeof value === "boolean") ||
-	    next.every((enabled, index) => enabled === previous[index])) return;
-
-	const slots = rt10QuickKeys(b);
-	if (slots.getUint16(0, true) !== QUICK_KEYS_V2) {
-		const old = slots.getUint16(0, true) === QUICK_KEYS_V1
-			? Array.from({ length: 6 }, (_, index) => slots.getUint16(2 + 2 * index, true)) : [];
-		new Uint8Array(slots.buffer, slots.byteOffset, slots.byteLength).fill(0);
-		slots.setUint16(0, QUICK_KEYS_V2, true);
-		old.forEach((value, index) => slots.setUint8(2 + index, value <= 255 ? value : 0));
-	}
-	next.forEach((enabled, index) => {
-		if (enabled !== previous[index]) slots.setUint8(2 + index, enabled ? KEYFN_TALKAROUND : 0);
-	});
-}
-
 export function decodeGeneral(b) {
 	const g = b.subarray(GENERAL, GENERAL + GENERAL_SIZE);
 	const kv = decodeArea(b).entries;
@@ -399,7 +391,6 @@ export function decodeGeneral(b) {
 		privateHang: g[0x19] === 0xFF ? 0 : g[0x19],
 		bootLine1: getName(b, BOOT_TEXT, 16),
 		bootLine2: getName(b, BOOT_TEXT + 16, 16),
-		rt10TalkaroundKeys: rt10TalkaroundKeys(b),
 		...(bootImageValid(bootImage) ? { bootImage } : {}),
 		...(bootColor ? { bootColor } : {}),
 		...Object.fromEntries(KEYS.map((row) => [row.name, getKey(kv, row)])),
@@ -419,5 +410,4 @@ export function encodeGeneral(s, b) {
 	if (was.privateHang !== s.privateHang) g[0x19] = s.privateHang & 0xFF;
 	if (was.bootLine1 !== s.bootLine1) putName(b, BOOT_TEXT, 16, s.bootLine1);
 	if (was.bootLine2 !== s.bootLine2) putName(b, BOOT_TEXT + 16, 16, s.bootLine2);
-	encodeRt10TalkaroundKeys(b, was.rt10TalkaroundKeys, s.rt10TalkaroundKeys);
 }

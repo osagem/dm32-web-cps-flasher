@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 lyra XE1POC
+// Copyright (c) 2026 Henri Lavikainen OH6HL (changes)
 // The M17 mode module of the Codeplug Editor (docs/spec/m17.md 5): kind 7 on the channel-mode layer (channelmodes.js).
 // The channel holds its channel access number (CAN) and the destination; the source call sign is the radio's own (the
 // radio-wide record).
@@ -53,6 +54,7 @@ export function encodeIdentity(s, prev = null) {
 }
 
 export const callOk = (s) => !s || (s.length <= CALLSIGN_LEN && ALPHABET.test(s));
+export const destinationOk = (s) => !s || (s.length <= CALLSIGN_LEN && ALPHABET.test(s.startsWith("#") ? s.slice(1) : s));
 
 export const m17Kind = {
 	id: 7,
@@ -71,7 +73,7 @@ export const m17Kind = {
 		{ key: "dest", label: "editor.m17.dest", type: "text", blank: DEST_ALL, help: "editor.m17.dest_help" },
 	],
 	validate(c, p, problem) {
-		if (!callOk(p.dest)) problem.warn("dest", "m17_call_chars");
+		if (!destinationOk(p.dest)) problem.warn("dest", "m17_call_chars");
 	},
 	settings: {
 		key: "m17",

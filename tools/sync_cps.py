@@ -13,34 +13,19 @@ from zipfile import ZipFile
 import bluetooth_cps
 
 ROOT = Path(__file__).resolve().parents[1]
-# What generator/p25_data.py adds to the site's DM-32 entry for the P25 Phase 2 preset. The packaged editor, built by the
-# firmware release, does not carry it, so the board definition check leaves it out of the site's side.
-PHASE2_NOTE = " The P25 Phase 2 preset adds experimental TDMA reception on P25T channels; RF interoperability remains unverified."
 # These tests need the site's flasher, board catalogs and installed editor digest.
 # Run them on the assembled site before the sync job can commit it.
 SITE_ONLY_TESTS = (
-    "dstar-editor.test.mjs", "radio-options.test.mjs", "signal-tools.test.mjs",
-    "satellite-sync.test.mjs", "custom-modes.test.mjs", "codeplug-ble.test.mjs",
+    "dstar-editor.test.mjs", "radio-options.test.mjs",
+    "satellite-sync.test.mjs", "codeplug-ble.test.mjs",
     "bluetooth-flasher.test.mjs",
-    "phase2-flasher.test.mjs", "extended-radio.test.mjs", "backup-and-cable.test.mjs",
-    "backup-recovery.test.mjs", "loader-entry.test.mjs",
-    "ic705.test.mjs", "rt950-cps.test.mjs", "rt950-voice.test.mjs",
-    "tetra-flasher.test.mjs", "tetratables.test.mjs",
+    "backup-and-cable.test.mjs", "backup-recovery.test.mjs", "loader-entry.test.mjs",
+    "radio-codeplug-read.test.mjs", "nxdn-scrambler.test.mjs",
+    "release-codeplug.test.mjs", "rfkv.test.mjs",
 )
 CATALOG = re.compile(r'(<script type="application/json" id="i18n">)(.*?)(</script>)', re.S)
 ENTRY = re.compile(r'(<script type="module" src="(?:\.\./)+)static/(?:cps/[a-f0-9]{64}/)?js/editor/app\.js(?:\?v=[^"]+)?("></script>)')
-PAGES = ("codeplug/index.html", "en/codeplug/index.html")
-
-
-def editor_radios(site_radios):
-    """The site's radio catalog as the packaged editor knows it: without the Phase 2 preset p25_data.py adds."""
-    out = json.loads(json.dumps(site_radios))
-    for radio in out["radios"]:
-        if "config" in radio:
-            radio["config"].pop("p25-phase2", None)
-        if radio["id"] == "dm32":
-            radio["support"] = radio["support"].removesuffix(PHASE2_NOTE)
-    return out
+PAGES = ("en/codeplug/index.html",)
 
 
 def editor_page(path, packaged, digest):
@@ -50,10 +35,9 @@ def editor_page(path, packaged, digest):
     strings = json.loads(CATALOG.search(html)[2])
     strings.update(json.loads(CATALOG.search(packaged)[2]))
     # The editor bundled with DM32 firmware only mentions that model's cable.
-    language = "en" if path.startswith("en/") else "es"
-    site_strings = json.loads((ROOT / f"generator/i18n/{language}.json").read_bytes())
+    site_strings = json.loads((ROOT / "generator/i18n/en.json").read_bytes())
     strings["editor.connect.none"] = site_strings["editor.connect.none"]
-    strings.update(bluetooth_cps.strings(language))
+    strings.update(bluetooth_cps.strings("en"))
     # Keep a translation containing '<' inside the JSON script.
     encoded = json.dumps(strings, ensure_ascii=False).replace("<", r"\u003c")
     html = CATALOG.sub(lambda m: m[1] + encoded + m[3], html)
@@ -90,23 +74,24 @@ def install(archive, version, digest):
                 target.write_bytes(z.read(name))
             if not (stage / "static/js/editor/app.js").is_file():
                 raise ValueError("Missing CPS entry point")
-            # Old packages contain the DM-32 alone. New packages also identify the DM-36
-            # over the programming cable. Compare against the site's authoritative maps.
+            # The site is DM32-only: the packaged board definition for that model must match
+            # the site's authoritative catalog. Any other radio the upstream package still
+            # describes is ignored.
             packaged_radios = json.loads(z.read("data/radios.json"))
             catalog = ROOT / "data/radios.json"
-            site_radios = editor_radios(json.loads(catalog.read_bytes()))
-            dm32 = next(r for r in site_radios["radios"] if r["id"] == "dm32")
-            dm36 = next(r for r in site_radios["radios"] if r["id"] == "dm36")
-            dm36_editor = {k: dm36[k] for k in ("id", "name", "codeplug")}
-            allowed = [dict(site_radios, radios=rows) for rows in ([dm32], [dm32, dm36_editor])]
-            if packaged_radios not in allowed:
+            site_radios = json.loads(catalog.read_bytes())
+            site_dm32 = next(r for r in site_radios["radios"] if r["id"] == "dm32")
+            packaged_rows = packaged_radios.get("radios", [])
+            packaged_dm32 = next((r for r in packaged_rows if r.get("id") == "dm32"), None)
+            if packaged_dm32 != site_dm32 or {k: v for k, v in packaged_radios.items() if k != "radios"} != \
+                    {k: v for k, v in site_radios.items() if k != "radios"}:
                 raise ValueError("Packaged CPS board definition differs from the site; review before publishing")
             packaged_pages = {}
             for path in PAGES:
                 original = z.read(path).decode("utf-8")
                 packaged_pages[path] = original
                 (stage / path).parent.mkdir(parents=True, exist_ok=True)
-                (stage / path).write_text(bluetooth_cps.translated(original, "en" if path.startswith("en/") else "es"), encoding="utf-8")
+                (stage / path).write_text(bluetooth_cps.translated(original, "en"), encoding="utf-8")
 
         editor_digest = bluetooth_cps.apply(stage)
         pages = {path: editor_page(path, original, editor_digest) for path, original in packaged_pages.items()}
@@ -117,7 +102,6 @@ def install(archive, version, digest):
         shutil.copytree(ROOT / "tests", stage / "tests", ignore=shutil.ignore_patterns("__pycache__", *SITE_ONLY_TESTS))
         pin = "optional-read-pin.test.mjs"
         shutil.copy(ROOT / "generator" / pin, stage / "tests" / pin)
-        shutil.copy(ROOT / "generator/bluetooth-cps.test.mjs", stage / "tests/bluetooth-cps.test.mjs")
         subprocess.run(["node", "--test", *sorted((stage / "tests").glob("*.test.mjs"))], cwd=stage, check=True)
 
         dest = ROOT / "static/cps" / editor_digest

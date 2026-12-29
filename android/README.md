@@ -1,23 +1,24 @@
-# DM32 CPS & Flasher para Android
+# DM32 CPS & Flasher for Android
 
-La app incluye el sitio de este repositorio y usa el cable de programación mediante USB OTG. Requiere Android 8.0
-o posterior. Los archivos se guardan en Descargas/DM32; en Android 8 y 9, en la carpeta de descargas de la app.
+The app bundles the website from this repository and uses a USB OTG programming cable through `SerialBridge`.
+It requires Android 8.0 or later. Saved files go to Downloads/DM32; on Android 8 and 9 they stay in the app's own
+Downloads folder.
 
-La versión 0.1.1 mantiene el contenido debajo de la barra de estado, respeta el recorte de la cámara y ajusta el
-espacio cuando aparece o desaparece el teclado. Las operaciones de radio conservan su funcionamiento anterior.
+The editor opens at `en/codeplug/index.html`. Android WebView does not provide Web Bluetooth, so connect to the
+DM-32UV over USB in the app, or use Chrome on the phone for the BLE adapters.
 
-## Compilar
+## Build
 
-Con JDK 17 o posterior y Android SDK 36 configurados, desde esta carpeta:
+With JDK 17 or later and Android SDK 36 configured, run from this folder:
 
 ```sh
 ./gradlew assembleDebug
 ```
 
-En Windows, usa `gradlew.bat`. La APK se genera en `app/build/outputs/apk/debug/app-debug.apk` y está firmada para
-pruebas. La compilación copia el sitio de la carpeta superior dentro de la APK.
+On Windows, use `gradlew.bat`. The APK is written to `app/build/outputs/apk/debug/app-debug.apk` and is signed for
+testing. The build copies the site from the parent folder into the APK.
 
-## Comprobar los márgenes en un dispositivo
+## Check the insets on a device
 
 ```sh
 ./gradlew assembleDebug assembleDebugAndroidTest
@@ -27,5 +28,5 @@ adb shell am instrument -w io.github.donttellmeimcute.dm32cps.test/io.github.don
 adb uninstall io.github.donttellmeimcute.dm32cps.test
 ```
 
-La comprobación abre la app y valida el espacio de la barra de estado, el recorte de cámara y el teclado en Android
-11 o posterior. No escribe en la radio.
+The check opens the app and validates the status bar space, camera cutout and keyboard insets on Android 11 or later.
+It does not write to the radio.
