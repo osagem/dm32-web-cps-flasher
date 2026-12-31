@@ -7,3 +7,5 @@ Refresh DM-32UV Full e0cece6c with Satellite TLE and validate the web presets on
 Sync DM-32UV d558a621 with the NXDN scrambler fix and run the flasher checks on the assembled site.
 
 Sync DM-32UV db37f35e with large Bubble menus on the assembled site.
+
+Sync DM-32UV dd50285f from upstream release v2026.12.31-dd50285f.
