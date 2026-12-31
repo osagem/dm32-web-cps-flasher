@@ -6,20 +6,6 @@ on:
       - 'android/**'
       - 'ios/**'
       - 'mobile/**'
-      - 'static/**'
-      - 'en/codeplug/**'
-      - 'data/**'
-      - 'tools/offline_zip.py'
-      - '.github/workflows/mobile-cps.yml'
-  pull_request:
-    paths:
-      - 'android/**'
-      - 'ios/**'
-      - 'mobile/**'
-      - 'static/**'
-      - 'en/codeplug/**'
-      - 'data/**'
-      - 'tools/offline_zip.py'
       - '.github/workflows/mobile-cps.yml'
   workflow_dispatch:
     inputs:

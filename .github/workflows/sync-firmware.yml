@@ -2,7 +2,7 @@
 # Installs the latest DM32-nxdn-p25 release on this site: when the firmware version or matching CPS archive changes, the
 # release's firmware images and manifests are checked against its SHA256SUMS and put in place by
 # tools/set_firmware.py (which refuses an image with the codec), and the change is committed. GitHub Pages then serves
-# it and the flasher offers it. Runs every 15 minutes, by hand (Actions > Sync firmware), or when the firmware
+# it and the flasher offers it. Runs every six hours, by hand (Actions > Sync firmware), or when the firmware
 # repository's Firmware workflow asks for it.
 name: Sync firmware
 
@@ -18,7 +18,7 @@ on:
       - 'tools/languages/install_dm32.py'
       - 'tools/languages/index.py'
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "0 */6 * * *"
   workflow_dispatch:
   repository_dispatch:
     types: [firmware]

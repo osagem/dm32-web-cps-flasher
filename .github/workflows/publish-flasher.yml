@@ -4,8 +4,6 @@ name: Publish flasher
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
   workflow_run:
     workflows: [Sync firmware]
@@ -56,18 +54,8 @@ jobs:
         run: node --test tests/*.test.mjs generator/*.test.mjs
       - name: Stage the Pages artifact
         id: site
-        env:
-          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT" == schedule ]] && false &&
-            curl -fsS --max-time 20 -H 'Cache-Control: no-cache' \
-              "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/releases.json?rev=$(git rev-parse HEAD)" \
-              -o "$RUNNER_TEMP/live.json" &&
-            cmp -s "$RUNNER_TEMP/live.json" data/releases.json; then
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           mkdir "$RUNNER_TEMP/site"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/site"
           test -s "$RUNNER_TEMP/site/en/satellite/index.html"
