@@ -157,7 +157,7 @@ export class FastLink {
 			return 0;
 		}
 		const stream = encodeBlock(bytes);
-		for (let window = WINDOW; ; window = 1) {
+		for (let window = this.s.isBleAdapter ? 1 : WINDOW; ; window = 1) {
 			await this.op("block", [OP.BLOCK, ...le32(addr), FORMAT_LZ4, ...u16(stream.length), ...le32(crc)]);
 			if (await this.data(stream, window)) break;
 			if (window === 1) throw new FastError("data", "refused", REASON.STREAM);

@@ -32,7 +32,10 @@ ON = ["P25", "NXDN", "P25_TRUNK"]	# what the DM32 Full image has on (releases.js
 OPTIONAL = {"DV_AES", "P25_TRUNK_TX", "P25_NATIVE", "AIR_AES"}
 r = load("data/radios.json")
 dm = next(x for x in r["radios"] if x["id"] == "dm32")
-dm["config"] = {"full": sorted((set(dm["config"].get("full", [])) - OPTIONAL) | set(ON) | (OPTIONAL & rel))}
+# Keep every board-defined preset (full, amateur, commercial) and apply the same DM32 gating rule to each.
+assert dm["config"].get("full"), "data/radios.json needs the DM32 full preset"
+for preset, entries in list(dm["config"].items()):
+    dm["config"][preset] = sorted((set(entries) - OPTIONAL) | set(ON) | (OPTIONAL & rel))
 dm["support"] = ("FM, DMR, P25 and NXDN voice both ways, CTCSS/DCS, APRS both ways, GPS data, the hotspot and each split "
                  "duplex half worked on air with the earlier patch-series base; this image (current RadioFoundry base) "
                  "boots on the radio and is not tested on air yet. P25 trunking follows Phase 1 calls. "

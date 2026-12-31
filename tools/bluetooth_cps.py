@@ -229,22 +229,6 @@ def _sanitize_files(text):
                  "\t    (!original || file.subarray(quickStart, quickEnd).every((x, i) => x === original[quickStart + i])))\n"
                  "\t\tfile.set(radio.subarray(quickStart, quickEnd), quickStart);\n")
         text = text.replace(anchor, block, 1)
-    # Keep the DM32 side-key/quick-key preservation in write planning (older packages carried it in files.js).
-    if "quickStart" not in text:
-        anchor = "export function settingsForWrite(file, radio, model, { fromRadio, stockAes }) {\n"
-        if anchor not in text:
-            raise ValueError("editor/files.js: unexpected settingsForWrite layout")
-        block = (anchor +
-                 "\t// Side keys live outside RFKV. Preserve the connected radio's recognized\n"
-                 "\t// assignment unless the editor explicitly changed these slots.\n"
-                 "\tconst quickStart = 0x7524, quickEnd = quickStart + 20;\n"
-                 "\tconst layout = radio[quickStart] | (radio[quickStart + 1] << 8);\n"
-                 "\tconst original = model.base?.bytes;\n"
-                 "\tif (radio.length >= quickEnd && file.length >= quickEnd &&\n"
-                 "\t    (layout === 0x4b01 || layout === 0x4b02) &&\n"
-                 "\t    (!original || file.subarray(quickStart, quickEnd).every((x, i) => x === original[quickStart + i])))\n"
-                 "\t\tfile.set(radio.subarray(quickStart, quickEnd), quickStart);\n")
-        text = text.replace(anchor, block, 1)
     # Older packages also carried RT-950 helpers in files.js
     if "function rt950Context()" in text:
         text = replace_once(text, [
@@ -473,6 +457,17 @@ def _sanitize_modes(text):
     return text
 
 
+def _sanitize_fastlink(text):
+    """Over a BLE transparent adapter, write at most one DATA request per burst (window 1)."""
+    new = 'for (let window = this.s.isBleAdapter ? 1 : WINDOW; ; window = 1) {'
+    old = 'for (let window = WINDOW; ; window = 1) {'
+    if new in text:
+        return text
+    if old not in text:
+        raise ValueError("codeplug/fastlink.js: unexpected write window loop")
+    return text.replace(old, new, 1)
+
+
 def _sanitize_csv(text):
     # Keep the DM32's dPMR mode (kind 10); drop only the TETRA entries.
     old_words = 'const MODE_WORDS = { fm: 0, dmr: 0, analog: 0, digital: 0, nxdn: 4, ysf: 6, c4fm: 6, fusion: 6, "system fusion": 6, "yaesu system fusion": 6, dpmr: 10, tetra: 12, "tetra tmo": 12, "tetra dmo": 13, tmo: 12, dmo: 13, p25: 2, p25t: 3, t3: 1, am: 5, m17: 7, "d-star": 9, dstar: 9 };'
@@ -574,6 +569,7 @@ def sanitize(stage):
     _rewrite(stage, "static/js/editor/channeltabs.js", 'id: "tetra"', _sanitize_channeltabs)
     _rewrite(stage, "static/js/codeplug/modes.js", "tetraKind", _sanitize_modes)
     _rewrite(stage, "static/js/editor/modesview.js", "RT950_CPS", _sanitize_modesview)
+    _rewrite(stage, "static/js/codeplug/fastlink.js", "for (let window = WINDOW;", _sanitize_fastlink)
     _rewrite(stage, "static/js/codeplug/csv.js", "dpmr: 10", _sanitize_csv)
     _rewrite(stage, "static/js/codeplug/records.js", "rt10TalkaroundKeys", _sanitize_records)
     _rewrite(stage, "static/js/codeplug/stock_baofeng.js", "stock_tyt.js", _sanitize_stock_baofeng)

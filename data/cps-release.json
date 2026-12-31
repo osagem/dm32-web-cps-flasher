@@ -1,7 +1,7 @@
 {
   "version": "2026.12.31-dd50285f",
   "digest": "sha256:9437bd59cea76176fab82b01fc53fc386fa08146fc3d9e665489c8c78dc6935f",
-  "editor_digest": "sha256:fc90b590a16e80e6c7ee74369753844dc7f6ccf22e94014e885b29e21b77a377",
+  "editor_digest": "sha256:1204df8639c3c54470f58ff8a71f6eb8da26fa2e7ad8acd8121fe7f6b72db257",
   "overlays": [
     "auto-digital",
     "p25-key-id-format",

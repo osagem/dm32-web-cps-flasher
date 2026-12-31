@@ -42,6 +42,12 @@ class EditorOverlay(unittest.TestCase):
         self.assertNotIn("dm36", (self.snapshot / "editor/app.js").read_text().lower())
         ble = (self.snapshot / "codeplug/ble.js").read_text()
         self.assertIn('"DPMR"', ble)
+        # Writing a codeplug over a BLE adapter must keep the single DATA request window in FastLink.
+        fastlink = (self.snapshot / "codeplug/fastlink.js").read_text()
+        self.assertIn("for (let window = this.s.isBleAdapter ? 1 : WINDOW; ; window = 1)", fastlink)
+        # Writing a codeplug over a BLE adapter must keep the single DATA request window in FastLink.
+        fastlink = (self.snapshot / "codeplug/fastlink.js").read_text()
+        self.assertIn("for (let window = this.s.isBleAdapter ? 1 : WINDOW; ; window = 1)", fastlink)
 
 
 if __name__ == "__main__":

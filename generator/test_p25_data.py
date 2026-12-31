@@ -35,6 +35,40 @@ class FeatureDataTest(unittest.TestCase):
             self.assertEqual([f for f in features["features"] if f["name"] == "P25_PHASE2"], [])
             self.assertEqual(features["reported"], ["P25"])
 
+    def test_board_presets_besides_full_are_kept_and_gated(self):
+        base = {"FM", "DMR", "P25", "P25_TRUNK", "NXDN"}
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            data.mkdir()
+            files = {
+                "features": {"features": [], "reported": ["P25"]},
+                "releases": {"releases": [
+                    {"board": "dm32", "variant": "full", "features": ",".join(sorted(base))},
+                ]},
+                "radios": {"radios": [
+                    {"id": "dm32", "config": {
+                        "full": ["DMR", "DV_AES", "AIR_AES"],
+                        "amateur": ["FM", "DV_AES", "AIR_AES", "APRS"],
+                        "commercial": ["FM", "AIR_AES"],
+                    }},
+                ]},
+            }
+            for name, value in files.items():
+                (data / (name + ".json")).write_text(json.dumps(value), encoding="utf-8")
+            subprocess.run([sys.executable, str(Path(__file__).with_name("p25_data.py")), tmp],
+                           check=True, capture_output=True)
+            radio = json.loads((data / "radios.json").read_text(encoding="utf-8"))["radios"][0]
+            self.assertEqual(set(radio["config"]), {"full", "amateur", "commercial"})
+            gate = {"P25", "P25_TRUNK", "NXDN"}
+            for preset, entries in radio["config"].items():
+                with self.subTest(preset=preset):
+                    self.assertTrue(gate <= set(entries))
+                    self.assertNotIn("DV_AES", entries)
+                    self.assertNotIn("AIR_AES", entries)
+            self.assertEqual(set(radio["config"]["commercial"]), gate | {"FM"})
+            self.assertEqual(set(radio["config"]["amateur"]), gate | {"FM", "APRS"})
+            self.assertIn("DMR", radio["config"]["full"])
+
     def test_optional_features_follow_the_image(self):
         base = {"P25", "NXDN", "P25_TRUNK"}
         # the patch-series images, then the current base's
