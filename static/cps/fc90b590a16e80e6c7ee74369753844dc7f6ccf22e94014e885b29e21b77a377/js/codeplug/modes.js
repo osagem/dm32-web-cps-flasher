@@ -17,7 +17,6 @@ import { ysfKind } from "./mode_ysf.js";
 import { m17Kind } from "./mode_m17.js";
 import { dstarKind } from "./mode_dstar.js";
 
-// id, the C token, the short name the radio shows, the feature that runs it, its module
 export const KINDS = [
 	{ id: 11, token: "AUTO", short: "AUTO", feature: "AUTO_DIGITAL", module: { ...amKind, id: 11, feature: "AUTO_DIGITAL" } },
 	{ id: 1, token: "DMR_TRUNK", short: "T3", feature: "DMR_TRUNK", module: t3Kind },

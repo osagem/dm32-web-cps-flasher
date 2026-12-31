@@ -10,7 +10,7 @@ import { codeplugSectors } from "./restore.js?v=bfaca3bf1c";
 import { classify } from "../codeplug/detect.js?v=d688c70087";
 import { empty, encode, decode } from "../codeplug/model.js?v=8d76cfdc66";
 import { CodeplugImage } from "../codeplug/image.js?v=2a70261a72";
-import { writeRanges, VFOS } from "../codeplug/transport.js?v=06bd094441";
+import { writeRanges, VFOS } from "../codeplug/transport.js?v=2b0b180326";
 import { DM32_STOCK, detectStock, importStock } from "../codeplug/stock_baofeng.js?v=ebfaf4ec07";
 
 // The stock layout a memory chip read holds, or null (a RadioFoundry codeplug, a blank one, or one not read here)

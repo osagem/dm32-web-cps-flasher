@@ -11,10 +11,10 @@ import { h, t, ROOT, HOME, button, notice, download, progressBar, num as fmtNum,
 import { cloneFile, readClone, readPrefs, applyPrefs } from "./dm32clone.js";
 import { equal } from "../flasher/bytes.js";
 import { SerialStream, serialSupported, serialApi, RFOUNDRY_USB, browserErrorKey, knownRadioPort } from "../flasher/link.js";
-import { BleStream, bleSupported } from "../codeplug/ble.js";
 import { CodeplugImage, IDDB_HEADER, EDITOR_REGIONS } from "../codeplug/image.js";
 import { decode, encode, empty, remove, validate, newChannel, newContact, numberAll, assignNumbers } from "../codeplug/model.js";
 import { LIMITS, decodeGeneral } from "../codeplug/records.js";
+import { BleStream, bleSupported } from "../codeplug/ble.js";
 import { BOOT_IMAGE_EDGE, packBootImage, BOOT_COLOR_EDGE, packBootColor, bootColorForWrite } from "../codeplug/bootimage.js";
 import { CpsSerial, TransportError, estimate, keepIdentity, IDENTITY, iddbRanges } from "../codeplug/transport.js";
 import { FastError } from "../codeplug/fastlink.js";
@@ -187,7 +187,9 @@ function renderToolbar(errors) {
 	const save = h("details", { class: "ed-menu" }, h("summary", { class: "btn" }, t("editor.save")),
 		h("div", { class: "ed-menu-list" },
 			button(t("editor.save.bin"), () => saveFile("bin")),
-			button(t("clone.export"), () => cloneDialog(false)), button(t("clone.import"), () => cloneDialog(true)), button(t("editor.save.tftp"), () => saveFile("tftp")),
+			button(t("clone.export"), () => cloneDialog(false)),
+			button(t("clone.import"), () => cloneDialog(true)),
+			button(t("editor.save.tftp"), () => saveFile("tftp")),
 			...extensions.saveItems(api()).map(([label, fn]) => button(label, fn))));
 	save.addEventListener("click", (e) => {
 		if (e.target.closest(".ed-menu-list button")) save.open = false;

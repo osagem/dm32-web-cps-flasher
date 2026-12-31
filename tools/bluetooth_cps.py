@@ -97,14 +97,9 @@ def _rewrite(stage, name, marker, transform):
 
 
 def _sanitize_detect(text):
-    text = replace_once(text, [
-        ('import { isRt950Image } from "./rt950-format.js";\n', ""),
-        ('import { STOCK, stockBytes, stockEvidence, stockDmrId, RDT_MD380, RDT_UV380 } from "./stock_tyt.js";\n', ""),
-        ("// What layout a codeplug image or SPI flash dump holds (docs/spec/codeplug-stock-tyt.md 2): the open-firmware layout\n"
-         "// (open-firmware-cps.md 7), a stock TYT-family codeplug, a stock DM-32UV one (dm32-stock-codeplug.md 3), nothing\n",
-         "// What layout a codeplug image or SPI flash dump holds: the open-firmware layout (open-firmware-cps.md 7),\n"
-         "// a stock DM-32UV one (dm32-stock-codeplug.md 3), nothing\n"),
-    ], "detect.js")
+    # Newer upstream packages no longer carry the RT-950 import: drop either form.
+    text = text.replace('import { isRt950Image } from "./rt950-format.js";\n', "")
+    text = text.replace('import { STOCK, stockBytes, stockEvidence, stockDmrId, RDT_MD380, RDT_UV380 } from "./stock_tyt.js";\n', "")
     text = re.sub(r"// What layout a codeplug image or SPI flash dump holds \(docs/spec/codeplug-stock-tyt\.md 2\): the open-firmware layout\n"
                   r"// \(open-firmware-cps\.md 7\), a stock TYT-family codeplug, a stock DM-32UV one \(dm32-stock-codeplug\.md 3\), nothing\n",
                   "// What layout a codeplug image or SPI flash dump holds: the open-firmware layout (open-firmware-cps.md 7),\n"
@@ -125,7 +120,6 @@ export function classify(bytes) {
     if re.search(r"rt950|stock_tyt|RDT_|tyt-", text, re.I):
         raise ValueError("detect.js still mentions a retired model")
     return text
-
 
 def _sanitize_model(text):
     text = replace_once(text, [
@@ -187,48 +181,81 @@ def _sanitize_transport(text):
 
 
 def _sanitize_files(text):
-    text = replace_once(text, [
-        ('import { isRt950Image, imageFromNative } from "../codeplug/rt950-format.js";\n', ""),
-        ('import { importStock, STOCK, RDT_MD380 } from "../codeplug/stock_tyt.js";\n', ""),
-        ('// stock TYT-family codeplug, docs/spec/codeplug-stock-tyt.md, or a stock DM-32UV one, dm32-stock-codeplug.md) is\n',
-         "// stock DM-32UV codeplug, dm32-stock-codeplug.md) is\n"),
-        ('//   {kind: "foreign", format, board}: a layout the editor can\'t read ("tyt-uv380-rdt" or "unknown")\n',
-         '//   {kind: "foreign", format, board}: a layout the editor can\'t read ("unknown")\n'),
-        ("\tif (isRt950Image(bytes)) return imageFromNative(bytes);\n", ""),
-        ('if ((!board || board === "dm32" || board === "dm36") && bytes.length === 0x1000000',
-         'if ((!board || board === "dm32") && bytes.length === 0x1000000'),
-        ('const window = bytes.subarray(0x700000, board === "dm36" ? 0xE00000 : 0xF00000);',
-         "const window = bytes.subarray(0x700000, 0xF00000);"),
-        ('\tif (board === "dm36" && firmwareKind === "stock") return { kind: "foreign", format: "unknown", board };\n', ""),
-        ("\tif (STOCK[layout] || layout === DM32_STOCK) {\n"
-         "\t\tconst model = empty();\n"
-         "\t\tconst { counts, notes, stockAes } = STOCK[layout] ? importStock(model, bytes, layout) : importDm32(model, bytes, { offerStockAes });\n"
-         '\t\treturn { kind: "converted", from: layout, model, image: encode(model), counts, notes, stockAes, board };\n'
-         "\t}\n",
-         "\tif (layout === DM32_STOCK) {\n"
-         "\t\tconst model = empty();\n"
-         "\t\tconst { counts, notes, stockAes } = importDm32(model, bytes, { offerStockAes });\n"
-         '\t\treturn { kind: "converted", from: layout, model, image: encode(model), counts, notes, stockAes, board };\n'
-         "\t}\n"),
-        ('\tif (isRt950Image(bytes)) return { kind: "image", image: imageFromNative(bytes), board: "rt950" };\n', ""),
-        ('if ((board === "dm32" || board === "dm36") && data.addr === 0',
-         'if (board === "dm32" && data.addr === 0'),
-        ("\t// a codeplug image (0x120000), the USB network codeplug.bin (0xAEE60), a whole data flash dump, or a TYT MD-380\n"
-         "\t// CPS file or memory image\n"
-         "\tif (bytes.length >= TFTP_SIZE) return fromBytes(bytes);\n"
-         "\tif (bytes.length === RDT_MD380 || bytes.length === 0x40000) {\n"
-         "\t\tconst f = fromBytes(bytes);\n"
-         '\t\tif (f.kind === "converted") return f;\n'
-         "\t}\n",
-         "\t// a codeplug image (0x120000), the USB network codeplug.bin (0xAEE60) or a whole data flash dump\n"
-         "\tif (bytes.length >= TFTP_SIZE) return fromBytes(bytes);\n"),
-        ("\tif (isRt950Image(image.bytes)) return image.bytes.slice();\n", ""),
-        ('\tif (isRt950Image(image.bytes)) throw new Error("RT-950 Pro uses the programming cable; TFTP export is not supported.");\n', ""),
-    ], "editor/files.js")
+    text = text.replace('import { isRt950Image, imageFromNative } from "../codeplug/rt950-format.js";\n', "")
+    text = text.replace('import { importStock, STOCK, RDT_MD380 } from "../codeplug/stock_tyt.js";\n', "")
+    text = text.replace("// stock TYT-family codeplug, docs/spec/codeplug-stock-tyt.md, or a stock DM-32UV one, dm32-stock-codeplug.md) is\n"
+                        "// converted, or reported as foreign.\n",
+                        "// stock DM-32UV codeplug, dm32-stock-codeplug.md) is converted, or reported as foreign.\n")
+    text = text.replace('//   {kind: "foreign", format, board}: a layout the editor can\'t read ("tyt-uv380-rdt" or "unknown")',
+                        '//   {kind: "foreign", format, board}: a layout the editor can\'t read ("unknown")')
+    text = text.replace('if ((!board || board === "dm32" || board === "dm36") && bytes.length === 0x1000000 && firmwareKind !== "stock" && !offerStockAes) {',
+                        'if ((!board || board === "dm32") && bytes.length === 0x1000000 && firmwareKind !== "stock" && !offerStockAes) {')
+    text = text.replace('bytes.subarray(0x700000, board === "dm36" ? 0xE00000 : 0xF00000)',
+                        'bytes.subarray(0x700000, 0xF00000)')
+    text = text.replace('\tif (board === "dm36" && firmwareKind === "stock") return { kind: "foreign", format: "unknown", board };\n', "")
+    old_stock = ('\tif (STOCK[layout] || layout === DM32_STOCK) {\n'
+                 '\t\tconst model = empty();\n'
+                 '\t\tconst { counts, notes, stockAes } = STOCK[layout] ? importStock(model, bytes, layout) : importDm32(model, bytes, { offerStockAes });\n'
+                 '\t\treturn { kind: "converted", from: layout, model, image: encode(model), counts, notes, stockAes, board };\n'
+                 '\t}\n')
+    new_stock = ('\tif (layout === DM32_STOCK) {\n'
+                 '\t\tconst model = empty();\n'
+                 '\t\tconst { counts, notes, stockAes } = importDm32(model, bytes, { offerStockAes });\n'
+                 '\t\treturn { kind: "converted", from: layout, model, image: encode(model), counts, notes, stockAes, board };\n'
+                 '\t}\n')
+    text = text.replace(old_stock, new_stock)
+    text = text.replace('(board === "dm32" || board === "dm36") && data.addr === 0 && data.data.length === 0x1000000',
+                        'board === "dm32" && data.addr === 0 && data.data.length === 0x1000000')
+    text = text.replace("\t// a codeplug image (0x120000), the USB network codeplug.bin (0xAEE60), a whole data flash dump, or a TYT MD-380\n"
+                        "\t// CPS file or memory image\n",
+                        "\t// a codeplug image (0x120000), the USB network codeplug.bin (0xAEE60) or a whole data flash dump\n")
+    text = text.replace('\tif (bytes.length === RDT_MD380 || bytes.length === 0x40000) {\n'
+                        '\t\tconst f = fromBytes(bytes);\n'
+                        '\t\tif (f.kind === "converted") return f;\n'
+                        '\t}\n', "")
+    # Keep the DM32 side-key/quick-key preservation in write planning (older packages carried it in files.js).
+    if "quickStart" not in text:
+        anchor = "export function settingsForWrite(file, radio, model, { fromRadio, stockAes }) {\n"
+        if anchor not in text:
+            raise ValueError("editor/files.js: unexpected settingsForWrite layout")
+        block = (anchor +
+                 "\t// Side keys live outside RFKV. Preserve the connected radio's recognized\n"
+                 "\t// assignment unless the editor explicitly changed these slots.\n"
+                 "\tconst quickStart = 0x7524, quickEnd = quickStart + 20;\n"
+                 "\tconst layout = radio[quickStart] | (radio[quickStart + 1] << 8);\n"
+                 "\tconst original = model.base?.bytes;\n"
+                 "\tif (radio.length >= quickEnd && file.length >= quickEnd &&\n"
+                 "\t    (layout === 0x4b01 || layout === 0x4b02) &&\n"
+                 "\t    (!original || file.subarray(quickStart, quickEnd).every((x, i) => x === original[quickStart + i])))\n"
+                 "\t\tfile.set(radio.subarray(quickStart, quickEnd), quickStart);\n")
+        text = text.replace(anchor, block, 1)
+    # Keep the DM32 side-key/quick-key preservation in write planning (older packages carried it in files.js).
+    if "quickStart" not in text:
+        anchor = "export function settingsForWrite(file, radio, model, { fromRadio, stockAes }) {\n"
+        if anchor not in text:
+            raise ValueError("editor/files.js: unexpected settingsForWrite layout")
+        block = (anchor +
+                 "\t// Side keys live outside RFKV. Preserve the connected radio's recognized\n"
+                 "\t// assignment unless the editor explicitly changed these slots.\n"
+                 "\tconst quickStart = 0x7524, quickEnd = quickStart + 20;\n"
+                 "\tconst layout = radio[quickStart] | (radio[quickStart + 1] << 8);\n"
+                 "\tconst original = model.base?.bytes;\n"
+                 "\tif (radio.length >= quickEnd && file.length >= quickEnd &&\n"
+                 "\t    (layout === 0x4b01 || layout === 0x4b02) &&\n"
+                 "\t    (!original || file.subarray(quickStart, quickEnd).every((x, i) => x === original[quickStart + i])))\n"
+                 "\t\tfile.set(radio.subarray(quickStart, quickEnd), quickStart);\n")
+        text = text.replace(anchor, block, 1)
+    # Older packages also carried RT-950 helpers in files.js
+    if "function rt950Context()" in text:
+        text = replace_once(text, [
+            ("function rt950Context() { return !!S.model?.rt950 || S.conn?.radio?.id === \"rt950\"; }\n"
+             "function tableMax(tab) { return rt950Context() ? ({channels:990,contacts:990,zones:10}[tab] ?? TABLE_MAX[tab]) : TABLE_MAX[tab]; }\n\n", ""),
+            ('load(rt950Context() ? decode(imageFromNative(blankNative())) : empty(), rt950Context() ? "rt950-codeplug" : "codeplug");',
+             'load(empty(), "codeplug");'),
+        ], "editor/files.js")
     if re.search(r"rt950|Rt950|RT950|dm36|DM-36|stock_tyt|RDT_|tyt-|STOCK\[", text):
         raise ValueError("editor/files.js still mentions a retired model")
     return text
-
 
 def _sanitize_app(text):
     text = replace_once(text, [
@@ -433,6 +460,19 @@ def _sanitize_bluetooth_transport(text):
     return text
 
 
+def _sanitize_modes(text):
+    """Drop the TETRA kinds from the DM32-only channel mode registry; keep dPMR (kind 10)."""
+    text = re.sub(r"// id, the C token, the short name the radio shows, the feature that runs it, its module\n"
+                  r"const tetraKind = \(id, token, short\) => \(\{.*?\n\}\);\n\n", "", text, count=1, flags=re.S)
+    text = text.replace("\ttetraKind(12, \"TETRA_TMO\", \"TETRA TMO\"),\n", "")
+    text = text.replace("\ttetraKind(13, \"TETRA_DMO\", \"TETRA DMO\"),\n", "")
+    if re.search(r"TETRA|tetra", text):
+        raise ValueError("codeplug/modes.js still mentions a retired mode")
+    if 'token: "DPMR"' not in text:
+        raise ValueError("codeplug/modes.js lost the DM32 dPMR mode")
+    return text
+
+
 def _sanitize_csv(text):
     # Keep the DM32's dPMR mode (kind 10); drop only the TETRA entries.
     old_words = 'const MODE_WORDS = { fm: 0, dmr: 0, analog: 0, digital: 0, nxdn: 4, ysf: 6, c4fm: 6, fusion: 6, "system fusion": 6, "yaesu system fusion": 6, dpmr: 10, tetra: 12, "tetra tmo": 12, "tetra dmo": 13, tmo: 12, dmo: 13, p25: 2, p25t: 3, t3: 1, am: 5, m17: 7, "d-star": 9, dstar: 9 };'
@@ -528,10 +568,11 @@ def sanitize(stage):
     _rewrite(stage, "static/js/codeplug/model.js", "rt950-format.js", _sanitize_model)
     _rewrite(stage, "static/js/codeplug/transport.js", "rt950-transport.js", _sanitize_transport)
     _rewrite(stage, "static/js/codeplug/channelmodes.js", "m.rt950 && kind === 6", _sanitize_channelmodes)
-    _rewrite(stage, "static/js/editor/files.js", "rt950-format.js", _sanitize_files)
+    _rewrite(stage, "static/js/editor/files.js", "stock_tyt.js", _sanitize_files)
     _rewrite(stage, "static/js/editor/app.js", "rt950-format.js", _sanitize_app)
     _rewrite(stage, "static/js/editor/views.js", "rt950PowerOptions", _sanitize_views)
     _rewrite(stage, "static/js/editor/channeltabs.js", 'id: "tetra"', _sanitize_channeltabs)
+    _rewrite(stage, "static/js/codeplug/modes.js", "tetraKind", _sanitize_modes)
     _rewrite(stage, "static/js/editor/modesview.js", "RT950_CPS", _sanitize_modesview)
     _rewrite(stage, "static/js/codeplug/csv.js", "dpmr: 10", _sanitize_csv)
     _rewrite(stage, "static/js/codeplug/records.js", "rt10TalkaroundKeys", _sanitize_records)
@@ -556,6 +597,7 @@ def sanitize(stage):
             path.write_text(fn(text), newline="\n")
     app = stage / "static/js/editor/app.js"
     text = app.read_text(encoding="utf-8")
+    text = text.replace('if (kind !== "tftp" && !S.model.rt950) {', 'if (kind !== "tftp") {')
     text = text.replace(
         'say(f.format === "tyt-uv380-rdt" ? t("editor.err.foreign_rdt") : t("editor.err.foreign", { format: t(`editor.format.${f.format}`) }), "bad");',
         'say(t("editor.err.foreign", { format: t(`editor.format.${f.format}`) }), "bad");')

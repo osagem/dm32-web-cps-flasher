@@ -3,8 +3,7 @@
 // Copyright (c) 2026 lyra XE1POC (changes)
 // Codeplug files for the editor: what a file holds and the image in it (a codeplug image, a radio backup bundle, the
 // USB network codeplug.bin), and the draft the page keeps in the browser between visits. A file in another layout (a
-// stock DM-32UV codeplug, dm32-stock-codeplug.md) is
-// converted, or reported as foreign.
+// stock DM-32UV codeplug, dm32-stock-codeplug.md) is converted, or reported as foreign.
 
 import { networksForWrite } from "../codeplug/networks.js";
 import { CodeplugImage, CODEPLUG_SPAN, TFTP_SIZE } from "../codeplug/image.js";

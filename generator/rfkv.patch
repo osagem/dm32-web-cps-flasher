@@ -331,10 +331,10 @@ diff --git a/static/js/codeplug/kv.js b/static/js/codeplug/kv.js
 +	else sector(file).set(encodeArea(entries, sector(radio)));
 +}
 diff --git a/static/js/codeplug/transport.js b/static/js/codeplug/transport.js
-index 8105922..8aeb6de 100644
+index eeec74ed..28f6a90d 100644
 --- a/static/js/codeplug/transport.js
 +++ b/static/js/codeplug/transport.js
-@@ -14,6 +14,7 @@ import { isRt950Image, keepRt950Identity } from "./rt950-format.js";
+@@ -11,6 +11,7 @@
  // sectors: a sector the codeplug shares with the radio's own settings (0x6000) keeps them.
  
  import { CodeplugImage, EDITOR_REGIONS, IDDB_HEADER, CODEPLUG_SPAN } from "./image.js";
@@ -342,7 +342,7 @@ index 8105922..8aeb6de 100644
  import { readHeader, extent, AREA1, AREA1_SIZE, AREA2 } from "./iddb.js";
  import { GENERAL, BOOT_TEXT } from "./records.js";
  import { Link, probe, whyNoAnswer } from "../flasher/link.js";
-@@ -22,7 +23,7 @@ import { encodeBlock } from "../flasher/lz4.js";
+@@ -19,7 +20,7 @@ import { encodeBlock } from "../flasher/lz4.js";
  import { FastLink, FastError, BLOCK, REASON } from "./fastlink.js";
  import { note } from "../diag.js";
  
@@ -351,15 +351,16 @@ index 8105922..8aeb6de 100644
  
  export class TransportError extends Error {
  	constructor(code, params = {}) {
-@@ -256,7 +257,14 @@ export class CpsSerial {
- 			this.moved += this.rt950.moved - before;
- 			return image;
- 		}
+@@ -235,7 +236,15 @@ export class CpsSerial {
+ 	// The codeplug's regions read into a fresh image (the rest erased); with iddb, the whole ID database too. cache: an
+ 	// image read before; with the fast protocol its blocks whose CRC still matches aren't read again
+ 	async read({ iddb = true, progress = () => {}, signal, cache = null } = {}) {
 -		return this.fastOr(() => this.fastRead({ iddb, progress, signal, cache }), () => this.cpsRead({ iddb, progress, signal }));
 +		const img = await this.fastOr(() => this.fastRead({ iddb, progress, signal, cache }), () => this.cpsRead({ iddb, progress, signal }));
 +		const offset = kvTail(img.bytes);
 +		if (offset) {
-+			if (!this.fast?.kvTags || this.fl?.readPin) throw new Error("RFKV continuation needs compatible firmware and full access");
++			if (!this.fast?.kvTags || this.fl?.readPin)
++				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
 +			await this.fastBlocks(img, [[offset, kvEnd(offset)]], { signal, cache });
 +			if (decodeArea(img.bytes).state !== "valid") throw new Error("Damaged RFKV continuation");
 +		}
@@ -367,31 +368,31 @@ index 8105922..8aeb6de 100644
  	}
  
  	// The ID database's records into img, a read() without iddb (it holds the header): iddbBytes(img) bytes
-@@ -317,6 +325,11 @@ export class CpsSerial {
- 			if (iddb) throw new Error("RT-950 Pro: downloadable ID databases are not supported.");
- 			return this.rt950.plan(want, have);
- 		}
+@@ -290,6 +299,11 @@ export class CpsSerial {
+ 	// read, trusted for a block only where its CRC matches). CPS: the codeplug's bytes that differ from have (null:
+ 	// everything), and with iddb the whole ID database (never read back first: it can be megabytes)
+ 	async plan(want, have, { iddb = false } = {}) {
 +		if (kvTail(want.bytes) || kvTail(have?.bytes)) {
-+			if (!this.fast?.kvTags || this.rt950 || this.fl?.readPin)
++			if (!this.fast?.kvTags || this.fl?.readPin)
 +				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
 +			return this.fastPlan(want, have, { iddb });
 +		}
  		return this.fastOr(() => this.fastPlan(want, have, { iddb }), () => this.cpsPlan(want, have, { iddb }));
  	}
  
-@@ -382,6 +395,11 @@ export class CpsSerial {
- 		if (!this.rt950 && isRt950Image(want.bytes)) throw new Error("RT-950 Pro files can only be written to compatible RT-950 Pro firmware.");
- 		if (this.rt950) return this.rt950.write(want, have, { iddb, progress, signal });
+@@ -351,6 +365,11 @@ export class CpsSerial {
+ 	// Write the plan; throws when the radio refuses a sector
+ 	async write(want, have, { iddb = false, progress = () => {}, signal } = {}) {
  		if (iddb && idDbEnd(want.bytes) > this.end) throw new TransportError("iddb_too_big");
 +		if (kvTail(want.bytes) || kvTail(have?.bytes)) {
-+			if (!this.fast?.kvTags || this.rt950 || this.fl?.readPin)
++			if (!this.fast?.kvTags || this.fl?.readPin)
 +				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
 +			return this.fastWrite(want, have, { iddb, progress, signal });
 +		}
  		return this.fastOr(() => this.fastWrite(want, have, { iddb, progress, signal }), () => this.cpsWrite(want, have, { iddb, progress, signal }));
  	}
  
-@@ -493,9 +511,20 @@ export class CpsSerial {
+@@ -461,9 +480,20 @@ export class CpsSerial {
  
  	async fastPlan(want, have, { iddb = false } = {}) {
  		const cp = writeRanges(this.regions), db = iddb ? iddbRanges(want) : [];
@@ -412,7 +413,7 @@ index 8105922..8aeb6de 100644
  		const ids = iddb ? await this.fastChanged(want, have, db, sums) : [];
  		// the database's header block: rewritten first erased and again last whenever any of it changes (iddb-compact.md
  		// 4.3), so a write cut short leaves no database rather than a mix
-@@ -516,7 +545,8 @@ export class CpsSerial {
+@@ -484,7 +514,8 @@ export class CpsSerial {
  		const refused = [];
  		if (codeplug.length) {
  			const staged = this.fast.staging && codeplug.length <= this.fast.stageMax;

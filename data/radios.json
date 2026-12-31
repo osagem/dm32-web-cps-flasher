@@ -367,15 +367,15 @@
    "frame_image": "static/img/radios/dm32-frame.svg",
    "frame_geometry": {
     "viewbox": [
-     0,
-     0,
-     590,
-     1580
+     0.0,
+     0.0,
+     590.0,
+     1580.0
     ],
     "screen": {
-     "x": 162,
-     "y": 412,
-     "w": 270,
+     "x": 162.0,
+     "y": 412.0,
+     "w": 270.0,
      "h": 380.45
     },
     "screen_pct": {

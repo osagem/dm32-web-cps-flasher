@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The RadioFoundry Authors
-// Copyright (c) 2026 lyra XE1POC (BLE transport)
 // How the codeplug editor reaches a radio. A transport reads the codeplug's regions into an image and writes back
 // the bytes that changed; the page doesn't care how. Today there is one, "cps-serial", over the radio's USB serial port
 // or the programming cable. It speaks the fast codeplug protocol (docs/spec/cps-fast.md, fastlink.js: 4 KB blocks
@@ -264,7 +263,7 @@ export class CpsSerial {
 				// BLE adapter without the fast protocol: read the continuation tag page over CPS
 				await this.cpsGet(img, [[offset, kvEnd(offset)]], { signal });
 			} else if (!this.fast?.kvTags || this.fl?.readPin) {
-				throw new Error("RFKV continuation needs compatible firmware and full access");
+				throw new Error("RFKV continuation needs compatible DM32 firmware and full programming access");
 			} else {
 				await this.fastBlocks(img, [[offset, kvEnd(offset)]], { signal, cache });
 			}

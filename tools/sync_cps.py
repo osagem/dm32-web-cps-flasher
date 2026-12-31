@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
@@ -114,6 +115,8 @@ def install(archive, version, digest):
                 shutil.rmtree(previous)
     state = {"version": version, "digest": digest, "editor_digest": f"sha256:{editor_digest}", "overlays": bluetooth_cps.OVERLAYS}
     (ROOT / "data/cps-release.json").write_text(json.dumps(state, indent=2) + "\n")
+    # The site tests below check that the service worker precaches the new snapshot: refresh it first.
+    subprocess.run([sys.executable, ROOT / "tools/make_pwa.py", "--worker-only"], cwd=ROOT, check=True)
     subprocess.run(["node", "--test", *(ROOT / "tests" / name for name in SITE_ONLY_TESTS)], cwd=ROOT, check=True)
 
 

@@ -90,7 +90,7 @@ function modeColumn(m, t, features) {
 			if (r?.kind && !kinds.some((k) => k.id === r.kind)) out.push([`k${r.kind}`, kindText(r.kind, t)]);
 			return out;
 		},
-		get: (r) => r.kind ? `k${r.kind}` : r.mode,
+		get: (r) => (r.kind ? `k${r.kind}` : r.mode),
 		set: (r, v) => {
 			if (v === (r.kind ? `k${r.kind}` : r.mode)) return;
 			if (v.startsWith("k")) setKind(m, r, Number(v.slice(1)));
@@ -108,7 +108,7 @@ const ownFreqs = (r) => !r.kind || kindMod(r)?.ownFreqs !== false;
 const keyedRxOnly = (r) => kindMod(r)?.rxKeyOnly && (r.params?.aes || r.params?.des || r.params?.adp);
 const receiveOnly = (r) => !!kindMod(r)?.receiveOnly;
 const rxOnlyGet = (r) => receiveOnly(r) || isLowFm(r) || (r.kind ? !r.tagTx || Boolean(keyedRxOnly(r)) : r.rxOnly);
-const rxOnlySet = (r, v, features) => {
+const rxOnlySet = (r, v) => {
 	// Column setters return an error string or nothing, never the assigned Boolean: Bulk Edit treats truthy as an error.
 	if (r.kind) r.tagTx = !receiveOnly(r) && !v && !keyedRxOnly(r);
 	else r.rxOnly = !!v;
@@ -169,7 +169,6 @@ export function powerOptions(t) {
 	for (let n = 1; n <= 10; n++) opts.push([n, POWER_NAMES[n] ? t(`editor.power.${POWER_NAMES[n].toLowerCase()}`) : t("editor.power.level", { n: n - 1 })]);
 	return opts;
 }
-
 
 function refOptions(list, t, label = (x) => x.name) {
 	return [[null, t("editor.none")], ...list.map((x) => [x, label(x)])];
@@ -273,7 +272,7 @@ export function columns(table, m, t, { features = null } = {}) {
 			only("dmr", col("rxList", "editor.col.rx_list", "select", pick, { options: () => refOptions(m.rxLists, t), format: (v) => refLabel(v, t), sortValue: (r) => refLabel(r.rxList, t) })),
 			{
 				...col("rxOnly", "editor.col.rx_only", "bool", bool), get: rxOnlyGet, readOnly: (r) => isLowFm(r) || receiveOnly(r),
-				set: (r, v) => { if (!isLowFm(r)) rxOnlySet(r, v, features); },
+				set: (r, v) => { if (!isLowFm(r)) rxOnlySet(r, v); },
 			},
 			col("zoneSkip", "editor.col.zone_skip", "bool", bool),
 			// a channel's network, prefix and default talkgroup: only in a codeplug with networks (dmr-networks.md 10)
@@ -426,7 +425,7 @@ export function channelForm(m, t, { features = null } = {}) {
 			kindFields.push({ ...sel(`k${k.id}.fallback`, "editor.modes.fallback", (r) => fallbackOptions(m, t, r.fallback, r)), get: (r) => r.fallback, set: (r, v) => on(r) && (r.fallback = v), show: (r) => on(r) && !r.noFallback });
 		}
 		const alg = KEY_ALGS.find((a) => a.token.toUpperCase() === k.token);
-		for (let spec of mod.fields()) {
+		for (const spec of mod.fields()) {
 			if (alg && spec.key === "keyId") {
 				if (mod.requiredKeyAlg) {
 					const get = (r) => on(r) ? r.params?.keyId : null;
@@ -476,7 +475,7 @@ export function channelForm(m, t, { features = null } = {}) {
 		}
 	}
 	const plainDmr = (r) => r.mode === "dmr" && !r.kind;
-	const fields = [
+	return [
 		{ group: t("editor.form.basic") },
 		txt("name", "editor.col.name", name(LIMITS.name)(t)),
 		sel("mode", "editor.col.mode", mode.options, {
@@ -486,7 +485,7 @@ export function channelForm(m, t, { features = null } = {}) {
 		sel("power", "editor.col.power", () => powerOptions(t)),
 		// in a receive-only band TX follows RX, locked (rxFreq)
 		{ type: "pair", key: "freqs", show: ownFreqs, disabled: (w, value) => listening(value),
-			fields: [txt("rxHz", "editor.col.rx", rxFreq(m, t), mhz), { ...txt("txHz", "editor.col.tx", freq(t), mhz), disabled: (w, value) => receiveOnly(w) || listening(value), follows: "rxHz" }], buttons: [
+			fields: [txt("rxHz", "editor.col.rx", rxFreq(m, t), mhz), { ...txt("txHz", "editor.col.tx", freq(t), mhz), disabled: (w, value) => receiveOnly(w) || (listening(value)), follows: "rxHz" }], buttons: [
 			["→", t("editor.freq.rx_to_tx"), ([rx]) => [rx, rx]],
 			["⇄", t("editor.freq.swap"), ([rx, tx]) => [tx, rx]],
 			["←", t("editor.freq.tx_to_rx"), ([, tx]) => [tx, tx]],
@@ -497,7 +496,7 @@ export function channelForm(m, t, { features = null } = {}) {
 		} },
 		txt("tot", "editor.col.tot", tot(t), (v) => (v ? String(v) : t("editor.tot.default"))),
 		// a receive-only band makes the channel RX only on save (rxFreq): the box shows it as the RX frequency is typed
-		{ ...chk("rxOnly", "editor.col.rx_only"), implied: listening, disabled: (r) => receiveOnly(r) || keyedRxOnly(r), get: rxOnlyGet, set: (r,v) => rxOnlySet(r,v,features) },
+		{ ...chk("rxOnly", "editor.col.rx_only"), implied: listening, disabled: (r) => receiveOnly(r) || keyedRxOnly(r), get: rxOnlyGet, set: rxOnlySet },
 		{ group: t("editor.form.mode_params"), show: (r, value) => !!r.kind && !typingLowFm(r, value) },
 		...kindFields.map((f) => ({ ...f, show: (r, value) => !typingLowFm(r, value) && f.show(r) })),
 		fm({ group: t("editor.form.analog") }),
@@ -573,7 +572,6 @@ export function channelForm(m, t, { features = null } = {}) {
 		sfr(["ccSet", 7, 1, "sfrB"], "editor.sfr.cc_set", () => [[0, t("editor.sfr.cc_channel")], [1, t("editor.sfr.cc_own")]]),
 		sfr(["cc", 0, 15, "sfrB"], "editor.sfr.cc", () => [...Array(16).keys()].map((n) => [n, String(n)])),
 	];
-	return fields;
 }
 
 const aliasOptions = (t) => [[0, t("editor.alias.off")], [1, "APRS"], [2, t("editor.alias.text")], [3, t("editor.alias.both")]];
