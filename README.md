@@ -43,4 +43,4 @@
 4.理论上，VCCDELAY+任意蓝牙透传模块都能用于K头，或者找对对讲机主板上的串口焊点内置，大伙自己尝试，有的设备串口可能不需要处理模块同步启动影响就不需要VCCDELAY了
 
 ## 更新追踪
-当前跟随上游更新至固件支持版本 NXDN-P25-DM32 2026.12.31-dd50285f https://github.com/donttellmeimcute/DM32-nxdn-p25/releases
+当前跟随上游更新至固件支持版本 NXDN-P25-DM32 2026.12.31-93957f43 https://github.com/donttellmeimcute/DM32-nxdn-p25/releases

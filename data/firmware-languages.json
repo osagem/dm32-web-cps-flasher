@@ -1,61 +1,61 @@
 {
- "5cf9496add973e9d3703d5c8e08e9d60af70884d45b543b6f80bfc8e824bd8d7": {
+ "10381a224dc6aa8ed5f9aebed3d843d764848d180c83230c5fbc40539756d976": {
   "board": "dm32",
   "variant": "full",
-  "version": "2026.12.31-dd50285f",
+  "version": "2026.12.31-93957f43",
   "languages": {
    "en": {
     "size": 849916,
-    "sha256": "a779b467c6f2402271431764f5eb398bf96100b53a5b2b1999da901b7dea41e6"
+    "sha256": "ce9cb77cf26ae40dc12bd6b35a4b0f97fb4e6f921bc3cee2c1302a663aefae26"
    },
    "ja": {
     "size": 878928,
-    "sha256": "6274789fb3b6a180e7336bd523068072e3695292260251d29ef233e0958e8d3f"
+    "sha256": "e91324a05f9d8fb07d2c31674f26d3a6e15cb26f5420ff6c90664e7e25ee8c50"
    }
   }
  },
- "3e7139b8094ffb332856bf67fde139c92728cc33e1f64b1e906881c8f9ceb8eb": {
+ "e34e636dd2322c361114212b89b5ed813c69ccbd91c28f5bb5bd22e9dbf3baec": {
   "board": "dm32",
   "variant": "p25-phase2",
-  "version": "dd50285f-p25p2",
+  "version": "93957f43-p25p2",
   "languages": {
    "en": {
     "size": 843852,
-    "sha256": "5b9eeeabd5223c62ca6dc7310303f3d1be2d1062c3b364010e04a76e44161eb7"
+    "sha256": "ffc0195daa678826b43852267564d1eed52ec82c15bea6b79a0ada68e25c40f2"
    },
    "ja": {
     "size": 872928,
-    "sha256": "9a350d6ef625ac95bbfa22f315aa407f7a4617a7f575bec8170b4f56c6e2e868"
+    "sha256": "5c4ed77f8c178fa6101be09fb357a07f3d4c3865d09787b9561f7678dd82a7f6"
    }
   }
  },
- "3f3e560e19249afe4415128d21aee6874f03b5eeeecb6423b1b2c9609c912f01": {
+ "1d81f7f9380df9dbe508e8c3c29a3a5e234d713d771a20799bc5e9e7b0e97f8b": {
   "board": "dm32",
   "variant": "dmr-fm",
-  "version": "2026.12.31-dd50285f",
+  "version": "2026.12.31-93957f43",
   "languages": {
    "en": {
     "size": 651740,
-    "sha256": "1edad014dbe312d3fd8cefb3a6686b2b81de5bdbcfc310e817378ebf0b08d58a"
+    "sha256": "c1c4a3bceabcefd17539d5c3aca9b0088c331c84d4f28f1dce1bc6a965c61ae8"
    },
    "ja": {
     "size": 680656,
-    "sha256": "15e1e32cf2f20e76d6fe81e99bce5738ad59c9d9b7dcd1e533d076a80535a119"
+    "sha256": "2d3d8a347b421b190efe8197bd5edb83bc4f46f522461bfe0688fdb4e5b54833"
    }
   }
  },
- "5834ec265f81f2019befd6180ea7b89e0dc7a6f69bef5221c014a394ac99992a": {
+ "19fe228f1b3175220cc308bb444cd61eb69281642c6ead37cd8a3c13faf0605f": {
   "board": "dm32",
   "variant": "multimode",
-  "version": "2026.12.31-dd50285f",
+  "version": "2026.12.31-93957f43",
   "languages": {
    "en": {
-    "size": 793836,
-    "sha256": "253c432c71ece233528e4eb99b3be9b849d43244715505a827e7ae432e317f02"
+    "size": 793832,
+    "sha256": "741a857937f9535a32c521f3990ebcff30c39341fdc697030bb4fdddec076ef0"
    },
    "ja": {
-    "size": 822748,
-    "sha256": "31b3bc3335d1d1daa2f4f5e83b7ff930535f1ad3da71607bcd3ed9bedf994e80"
+    "size": 822744,
+    "sha256": "46ba93a6ced06764e5951ebf744da83be2b8bb91229d3c1dbe9d00a8b1b25d66"
    }
   }
  }
