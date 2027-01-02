@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.31-93957f43",
-  "digest": "sha256:4a72deac76cd538a65b9a07636d7d73dcf0d5ef4d76d0f79d3e915d2a280174b",
+  "version": "2027.01.02-98f42d58",
+  "digest": "sha256:89ea54cb040a1a0eb248a1e49cbb77b30b3a60b38cae4be573b7b8b75c0f3321",
   "editor_digest": "sha256:1204df8639c3c54470f58ff8a71f6eb8da26fa2e7ad8acd8121fe7f6b72db257",
   "overlays": [
     "auto-digital",
